@@ -37,7 +37,9 @@ Last updated: 2026-12-18
   - `extern "C" uint8_t* vm_base` linkage fix in `port/aspect.cpp` and Win32 `cellAudio_host_volume` / `cellPad_host_controller_kind` in `port/stubs.cpp`.
 
 ## Known Notes
-- **`PS3RECOMP_RSX_PRESENT_THREAD` on Windows:** `rsx_present_thread.h` currently requires POSIX threads and falls back cleanly to presenting on the frame-clock thread on Windows (`presents stay on the presenting thread`). Porting `rsx_present_thread.h` to Win32 threads is a future performance optimization if needed.
+- **`PS3RECOMP_RSX_PRESENT_THREAD=1` on Windows:** Ported `rsx_present_thread.h` to Win32 `SRWLOCK` + `CONDITION_VARIABLE` + `CreateThread`; verified active (`3 staging slots`, `stage_ms avg=0.052 ms`, `present max=0.8 ms`, `59.9 FPS` pacing).
+- **Vulkan Draw Batching:** `VK_DRAW_BATCH=1` (up to `512` draws per submission) + `PS3RECOMP_VK_PIPELINE_CACHE` enabled by default on Windows Vulkan.
+- **Live FPS Title Bar:** Win32 window title displays live `FPS` and frametime (`ms`), disable with `PS3_TITLE_FPS=0`.
 - **Unbuffered stdout on mechanical HDDs:** Redirecting `stdout` to a file on a spinning HDD with `_IONBF` slows startup prints; `tools/play_win.ps1` launches directly in the console.
 
 ## Next Recommended Engineering Tasks

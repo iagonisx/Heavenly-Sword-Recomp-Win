@@ -285,6 +285,41 @@ static void present_guest_frame(void)
     rsx_backend_present();
     const unsigned long long t1 = mono_us();
     pace_note(t0, t1);
+#ifdef _WIN32
+    {
+        static int title_fps_en = -1;
+        static unsigned fps_frames = 0;
+        static unsigned long long fps_win_start = 0;
+        static HWND cached_hwnd = NULL;
+        if (title_fps_en < 0) {
+            const char* e = getenv("PS3_TITLE_FPS");
+            title_fps_en = (!e || e[0] != '0') ? 1 : 0;
+        }
+        if (title_fps_en) {
+            fps_frames++;
+            if (!fps_win_start) fps_win_start = t1;
+            const unsigned long long dt = t1 - fps_win_start;
+            if (dt >= 1000000ull) {
+                if (!cached_hwnd || !IsWindow(cached_hwnd)) {
+                    const char* base_title = getenv("PS3_TITLE");
+                    if (!base_title || !*base_title) base_title = "Heavenly Sword";
+                    cached_hwnd = FindWindowA(NULL, base_title);
+                }
+                if (cached_hwnd) {
+                    const double fps = fps_frames * 1000000.0 / (double)dt;
+                    const double ms  = (double)dt / (double)fps_frames / 1000.0;
+                    const char* base_title = getenv("PS3_TITLE");
+                    if (!base_title || !*base_title) base_title = "Heavenly Sword";
+                    char buf[256];
+                    snprintf(buf, sizeof buf, "%s  |  %.1f FPS (%.1f ms)", base_title, fps, ms);
+                    SetWindowTextA(cached_hwnd, buf);
+                }
+                fps_frames = 0;
+                fps_win_start = t1;
+            }
+        }
+    }
+#endif
 #ifdef __ANDROID__
     /* ADPF wants each frame's duration against the budget: present to present.
      * A 30 fps budget with headroom (the Resistance port's 28 ms); a gap over
@@ -710,6 +745,11 @@ static void hs_defaults(void)
      *     a twentieth as often, as the jobs it polls for finish sooner. */
     setenv("PS3RECOMP_SPURS_READY_NOLOCK", "1", 0);
     setenv("PS3RECOMP_SPU_TASK_POOL", "1", 0);
+#if defined(_WIN32) && defined(PS3RECOMP_RSX_VULKAN)
+    /* Batch RSX draws per Vulkan submission (up to 512 draws/submit) instead of
+     * submitting and fencing every individual draw call. */
+    setenv("VK_DRAW_BATCH", "1", 0);
+#endif
     /* PS3_ASPECT=auto (also unset)  fullscreen and borderless take the shape
      *     of the screen they fill: a MacBook's 3024x1964 panel (1.54:1) gets
      *     vert+ (the picture fills the height, the cameras see more above
