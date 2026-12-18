@@ -24,12 +24,15 @@ Last updated: 2026-12-18
 | Full Toolkit Patch Parity (`ps3recomp-d81c393e-hs.patch`) | **PARTIALLY IMPLEMENTED** | Currently using prebuilt Windows Vulkan `ps3recomp` engine (`PS3_MODULE_ABI 3`). Full native `HeavenlySwordRecomp.exe` CMake build on Windows requires MSVC/Clang + CMake + Vulkan SDK to apply all `cellGcmSys.c` / `spurs_job.c` patches directly. |
 
 ## Known Issues & Unsupported Instructions
+- **Black screen after reading `global.wad` (current prebuilt engine limitation):**
+  - The game initializes `FIOS 1.1b3`, `cellSpurs` (`wid=0`, WWS PM `0x1009A900`), reads `game.config`, `territory.config`, and `192,759` bytes of `global.wad`, compiles 2 Vulkan pipelines, and then blocks in PPU wait loop `0x00B3A648` (`timer_usleep(30 us)`) while `"Job Manager Event Handler"` (`tid=8`) waits on `event_queue_receive(q=1)`.
+  - **Root cause:** The prebuilt Windows `Infamous2Recomp.exe` engine lacks the Heavenly Sword-specific `cellSpurs.c` (489 lines: `cellSpursAddWorkload`, `cellSpursReadyCountStore`, `jc_execute`, `_cellSpursLFQueueInitialize`, `spurs_port_request_lost`) and `cellGcmSys.c` (263 lines) patches from `patches/ps3recomp-d81c393e-hs.patch`.
+  - **Fix path:** Build a dedicated native `HeavenlySwordRecomp.exe` on Windows from `sp00nznet/ps3recomp` (`d81c393e`) with `patches/ps3recomp-d81c393e-hs.patch` applied (requires CMake, Ninja, Windows C++ SDK/Clang, and Vulkan SDK).
 - **SPU unsupported instructions (data words in `.text`):**
   - `spu_0000_at_00FB6900`: `79` `.word` (embedded data/padding in `.text`).
   - `spu_0002_at_01147C00`: `42` `.word`.
   - `jobmod_043ba61c7688_e8bd8`: `10` unsupported instructions.
   - `jobmod_5aba0227bfe5_e40`: `3` unsupported instructions.
-- **RSX FIFO Sync:** Running with `PS3_RSX_SPLIT=1` triggered `GcKernel::Present() Timeout!` at frame `765` (`Gpu Get 0x00010058`). Setting `PS3_RSX_SPLIT=0` and `GCM_FLIP_IMMEDIATE=1` eliminated the timeout in the 15s boot test.
 
 ## Next Recommended Engineering Tasks
 1. Run an interactive playtest via `Play Heavenly Sword.cmd` through the logos, 1.6 GB HDD install screen, title menu, and Prologue, and inspect `work/play/<session>/stdout.log` and `stderr.log`.
