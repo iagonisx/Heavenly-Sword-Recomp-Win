@@ -4,7 +4,8 @@
 #>
 param(
     [switch]$VerboseLog,
-    [switch]$PaceLog
+    [switch]$PaceLog,
+    [switch]$SaveLog
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,6 +17,7 @@ $ElfPath  = Join-Path $WorkDir "EBOOT.elf"
 $DiscRoot = Join-Path $WorkDir "disc"
 $Rpcs3Dir = Join-Path $WorkDir "rpcs3"
 $SpirvDir = Join-Path $WorkDir "cache\spirv"
+$PipeGuardDir = Join-Path $WorkDir "cache\pipeguard"
 
 if (-not (Test-Path $ExePath)) {
     Write-Host "[ERRO] Executavel nativo nao encontrado: $ExePath" -ForegroundColor Red
@@ -35,7 +37,7 @@ New-Item -ItemType Directory -Force -Path `
     (Join-Path $Rpcs3Dir "dev_hdd0\game"), `
     (Join-Path $Rpcs3Dir "dev_hdd0\home\00000001\savedata"), `
     (Join-Path $Rpcs3Dir "dev_hdd1\cache"), `
-    $SpirvDir | Out-Null
+    $SpirvDir, $PipeGuardDir | Out-Null
 
 $env:PS3_VFS_ROOT               = $DiscRoot
 $env:PS3_HDD0_ROOT              = Join-Path $Rpcs3Dir "dev_hdd0"
@@ -49,6 +51,7 @@ $env:PS3RECOMP_VK_WINDOW        = "1"
 $env:PS3RECOMP_VK_GUEST_PROGRAMS = "1"
 $env:VK_DRAW_BATCH              = "1"
 $env:PS3RECOMP_SPIRV_CACHE      = $SpirvDir
+$env:PS3RECOMP_VK_PIPE_GUARD    = $PipeGuardDir
 $env:PS3RECOMP_VK_PIPELINE_CACHE = Join-Path $WorkDir "cache\vk_pipelines.bin"
 $env:AUDIO_ELASTIC              = "1"
 $env:PS3_VERBOSE                = if ($VerboseLog) { "1" } else { "0" }
@@ -75,9 +78,29 @@ Write-Host "  SPIR-V:     $SpirvDir"
 Write-Host "  Input:      XInput + port\input.toml"
 Write-Host ""
 
+$CrashLog   = Join-Path $env:TEMP "heavenly_sword_crash.log"
+$SessionLog = Join-Path $env:TEMP "heavenly_sword_session.log"
+if (Test-Path $CrashLog) { Remove-Item $CrashLog -Force -ErrorAction SilentlyContinue }
+if (Test-Path $SessionLog) { Remove-Item $SessionLog -Force -ErrorAction SilentlyContinue }
+
 Push-Location $RepoRoot
 try {
-    & $ExePath $ElfPath
+    if ($SaveLog) {
+        $ErrorActionPreference = "Continue"
+        & $ExePath $ElfPath 2>&1 | Tee-Object -FilePath $SessionLog
+    } else {
+        & $ExePath $ElfPath
+    }
+    $rc = $LASTEXITCODE
+    if ($rc -ne 0 -or (Test-Path $CrashLog)) {
+        Write-Host ""
+        Write-Host "[EXIT] Processo encerrou com codigo $rc" -ForegroundColor Red
+        if (Test-Path $CrashLog) {
+            Write-Host "Crash log: $CrashLog" -ForegroundColor Yellow
+            Get-Content $CrashLog
+        }
+        Read-Host "Pressione Enter para fechar"
+    }
 } finally {
     Pop-Location
 }

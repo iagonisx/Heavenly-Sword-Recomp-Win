@@ -79,6 +79,7 @@ static int quit_signal_take(void);   /* SIGINT/SIGTERM asked to quit (below) */
  * there is nothing to shim: the 15.6 ms default timer granularity this works
  * around is a Windows problem. */
 #include <timeapi.h>
+#include <dbghelp.h>
 
 static int setenv(const char* name, const char* value, int overwrite)
 {
@@ -88,6 +89,58 @@ static int setenv(const char* name, const char* value, int overwrite)
 static int unsetenv(const char* name)
 {
     return _putenv_s(name, "");
+}
+
+extern "C" uint8_t* vm_base;
+
+static LONG WINAPI hs_crash_handler(EXCEPTION_POINTERS* ep)
+{
+    const DWORD code = ep->ExceptionRecord->ExceptionCode;
+    void* addr = ep->ExceptionRecord->ExceptionAddress;
+    char mod_name[MAX_PATH] = "<unknown>";
+    HMODULE hmod = NULL;
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)addr, &hmod) && hmod) {
+        GetModuleFileNameA(hmod, mod_name, MAX_PATH);
+    }
+    uintptr_t mod_off = hmod ? ((uintptr_t)addr - (uintptr_t)hmod) : 0;
+    const char* temp = getenv("TEMP");
+    char path[MAX_PATH];
+    snprintf(path, sizeof path, "%s\\heavenly_sword_crash.log", (temp && *temp) ? temp : ".");
+    FILE* f = fopen(path, "w");
+    auto logf = [&](const char* fmt, auto... args) {
+        fprintf(stderr, fmt, args...);
+        if (f) fprintf(f, fmt, args...);
+    };
+    logf("\n=== HEAVENLY SWORD CRASH ===\n");
+    logf("Exception: 0x%08lX at %p (%s + 0x%llX) tid=%lu\n",
+         code, addr, mod_name, (unsigned long long)mod_off, GetCurrentThreadId());
+    if (code == EXCEPTION_ACCESS_VIOLATION && ep->ExceptionRecord->NumberParameters >= 2) {
+        ULONG_PTR rw = ep->ExceptionRecord->ExceptionInformation[0];
+        ULONG_PTR va = ep->ExceptionRecord->ExceptionInformation[1];
+        uintptr_t base = (uintptr_t)vm_base;
+        if (vm_base && va >= base && va < base + 0x100010000ull)
+            logf("AV %s guest_ea=0x%08llX (host=%p)\n", rw ? "WRITE" : "READ", (unsigned long long)(va - base), (void*)va);
+        else
+            logf("AV %s host_va=%p (vm_base=%p)\n", rw ? "WRITE" : "READ", (void*)va, (void*)vm_base);
+    }
+    void* frames[32];
+    USHORT n = CaptureStackBackTrace(0, 32, frames, NULL);
+    SymInitialize(GetCurrentProcess(), NULL, TRUE);
+    char sym_buf[sizeof(SYMBOL_INFO) + 256];
+    SYMBOL_INFO* sym = (SYMBOL_INFO*)sym_buf;
+    sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+    sym->MaxNameLen = 255;
+    for (USHORT i = 0; i < n; i++) {
+        DWORD64 disp = 0;
+        if (SymFromAddr(GetCurrentProcess(), (DWORD64)frames[i], &disp, sym))
+            logf("  #%02u %p %s + 0x%llX\n", i, frames[i], sym->Name, (unsigned long long)disp);
+        else
+            logf("  #%02u %p\n", i, frames[i]);
+    }
+    if (f) { fflush(f); fclose(f); }
+    fflush(stderr);
+    return EXCEPTION_EXECUTE_HANDLER;
 }
 #endif
 
@@ -811,7 +864,7 @@ int main(int argc, char** argv)
      * inflates every shorter wait the title makes and throttles the whole
      * thing. POSIX timers are already fine-grained. */
     timeBeginPeriod(1);
-    setvbuf(stdout, NULL, _IONBF, 0);   /* unbuffered: do not lose prints on a kill */
+    SetUnhandledExceptionFilter(hs_crash_handler);
 #endif
 
     printf("=== ps3recomp game runner ===\n");
