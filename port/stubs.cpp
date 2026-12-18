@@ -30,6 +30,18 @@ extern "C" void ps3_load_prx_modules(void)
 {
 }
 
+#ifdef _WIN32
+/* On non-Windows hosts cellAudio.c / cellPad.c define these under the SDL2
+ * backend; on Windows (WASAPI + XInput) provide matching host queries. */
+static int s_win_audio_vol = 100;
+extern "C" int  cellAudio_host_volume(void) { return s_win_audio_vol; }
+extern "C" void cellAudio_host_set_volume(int pct)
+{
+    s_win_audio_vol = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+}
+extern "C" int  cellPad_host_controller_kind(void) { return 2; /* XInput / Xbox */ }
+#endif
+
 /* ---------------------------------------------------------------------------
  * Example: Override a specific NID
  *

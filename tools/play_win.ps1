@@ -1,83 +1,81 @@
-# Launch the native Windows x64 Vulkan static recompilation of Heavenly Sword (BCUS98132).
-# Usage:
-#   tools\play_win.ps1 [-Fullscreen] [-Fps 60] [-Volume 100] [-VerboseLog]
+<#
+.SYNOPSIS
+    Launches the native Windows x64 Vulkan build of Heavenly Sword (BCUS98132).
+#>
 param(
-    [switch]$Fullscreen,
-    [int]$Fps = 60,
-    [int]$Volume = 100,
-    [switch]$VerboseLog
+    [switch]$VerboseLog,
+    [switch]$PaceLog
 )
 
 $ErrorActionPreference = "Stop"
-$root = Split-Path -Parent $PSScriptRoot
-$exe  = Join-Path $root "work\port\build\Infamous2Recomp.exe"
-$dll  = Join-Path $root "work\port\build\Infamous2Game.dll"
-$elf  = Join-Path $root "work\EBOOT.elf"
 
-if (-not (Test-Path -LiteralPath $exe)) { throw "Engine executable not found: $exe" }
-if (-not (Test-Path -LiteralPath $dll)) { throw "Compiled game module not found: $dll" }
-if (-not (Test-Path -LiteralPath $elf)) { throw "Decrypted ELF not found: $elf" }
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$WorkDir  = Join-Path $RepoRoot "work"
+$ExePath  = Join-Path $WorkDir "build_win\HeavenlySwordRecomp.exe"
+$ElfPath  = Join-Path $WorkDir "EBOOT.elf"
+$DiscRoot = Join-Path $WorkDir "disc"
+$Rpcs3Dir = Join-Path $WorkDir "rpcs3"
+$SpirvDir = Join-Path $WorkDir "cache\spirv"
 
-$devFlash = "H:\Emulation\storage\rpcs3\dev_flash"
-if (-not (Test-Path -LiteralPath $devFlash)) {
-    $alt = Join-Path $root "work\dev_flash"
-    if (Test-Path -LiteralPath $alt) { $devFlash = $alt }
+if (-not (Test-Path $ExePath)) {
+    Write-Host "[ERRO] Executavel nativo nao encontrado: $ExePath" -ForegroundColor Red
+    Write-Host "Compile primeiro usando work\configure_win.cmd e work\build_win.cmd." -ForegroundColor Yellow
+    exit 1
+}
+if (-not (Test-Path $ElfPath)) {
+    Write-Host "[ERRO] EBOOT.elf descriptografado nao encontrado em: $ElfPath" -ForegroundColor Red
+    exit 1
+}
+if (-not (Test-Path (Join-Path $DiscRoot "PS3_GAME\PARAM.SFO"))) {
+    Write-Host "[ERRO] Pasta do disco (PS3_GAME\PARAM.SFO) nao encontrada em: $DiscRoot" -ForegroundColor Red
+    exit 1
 }
 
-$sessionDir = Join-Path $root ("work\play\" + (Get-Date -Format "yyyy-MM-dd_HH-mm-ss"))
-New-Item -ItemType Directory -Force $sessionDir | Out-Null
-New-Item -ItemType Directory -Force (Join-Path $root "work\rpcs3\dev_hdd0\game") | Out-Null
-New-Item -ItemType Directory -Force (Join-Path $root "work\rpcs3\dev_hdd0\home\00000001\savedata") | Out-Null
-New-Item -ItemType Directory -Force (Join-Path $root "work\rpcs3\dev_hdd1\cache") | Out-Null
-New-Item -ItemType Directory -Force (Join-Path $root "work\shader_cache") | Out-Null
+New-Item -ItemType Directory -Force -Path `
+    (Join-Path $Rpcs3Dir "dev_hdd0\game"), `
+    (Join-Path $Rpcs3Dir "dev_hdd0\home\00000001\savedata"), `
+    (Join-Path $Rpcs3Dir "dev_hdd1\cache"), `
+    $SpirvDir | Out-Null
 
-$env:PS3_VFS_ROOT                = Join-Path $root "work\disc"
-$env:PS3_HDD0_ROOT               = Join-Path $root "work\rpcs3\dev_hdd0"
-$env:PS3_HDD1_ROOT               = Join-Path $root "work\rpcs3\dev_hdd1"
-$env:PS3_GAMEDATA_ROOT           = Join-Path $root "work\rpcs3"
-$env:PS3_DEV_FLASH               = $devFlash
-$env:PS3_BOOT_PATH               = "/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN"
-$env:PS3_TITLE                   = "Heavenly Sword"
-$env:PS3_INPUT_MAP               = Join-Path $root "port\input.toml"
-$env:PS3_OVERLAY_INI             = Join-Path $root "work\rpcs3\overlay.ini"
-$env:PS3_SHADER_CACHE_DIR        = Join-Path $root "work\shader_cache"
-$env:AUDIO_ELASTIC               = "1"
-
-# Pure ps3recomp Vulkan path (disable inFAMOUS 2-specific native hooks; avoid GcKernel::Present timeout)
-$env:PS3_NATIVE_JOBS             = "0"
-$env:PS3_NATIVE_CULL             = "0"
-$env:PS3_NATIVE_ANIM             = "0"
-$env:PS3_D                       = "0"
-$env:PS3_D_TICK                  = "0"
-$env:PS3_PC_J204                 = "0"
-$env:PS3RECOMP_RSX_SPLIT         = "0"
-$env:PS3_RSX_SPLIT               = "0"
-$env:GCM_FLIP_IMMEDIATE          = "1"
-
-$env:PS3RECOMP_VK_WINDOW         = "1"
+$env:PS3_VFS_ROOT               = $DiscRoot
+$env:PS3_HDD0_ROOT              = Join-Path $Rpcs3Dir "dev_hdd0"
+$env:PS3_HDD1_ROOT              = Join-Path $Rpcs3Dir "dev_hdd1"
+$env:PS3_GAMEDATA_ROOT          = $Rpcs3Dir
+$env:PS3_BOOT_PATH              = "/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN"
+$env:PS3_TITLE                  = "Heavenly Sword"
+$env:PS3_INPUT_MAP_SAVE         = Join-Path $Rpcs3Dir "input.toml"
+$env:PS3_INPUT_MAP              = if (Test-Path $env:PS3_INPUT_MAP_SAVE) { $env:PS3_INPUT_MAP_SAVE } else { Join-Path $RepoRoot "port\input.toml" }
+$env:PS3RECOMP_VK_WINDOW        = "1"
 $env:PS3RECOMP_VK_GUEST_PROGRAMS = "1"
-$env:SDL_GAMECONTROLLER_USE_BUTTON_LABELS = "0"
-$env:SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS = "1"
-$env:PS3_VERBOSE                 = if ($VerboseLog) { "1" } else { "0" }
+$env:PS3RECOMP_SPIRV_CACHE      = $SpirvDir
+$env:AUDIO_ELASTIC              = "1"
+$env:PS3_VERBOSE                = if ($VerboseLog) { "1" } else { "0" }
+if ($PaceLog) { $env:RSX_PACE_LOG = "5" }
 
-$defaults = "PS3RECOMP_FPS_CAP=$Fps;PS3_AUDIO_VOLUME=$Volume;PS3RECOMP_RENDER_SCALE=1.0"
-if ($Fullscreen) { $defaults += ";PS3RECOMP_VK_FULLSCREEN=1" }
-$env:PS3_OVERLAY_DEFAULTS = $defaults
+$DevFlashCandidates = @(
+    (Join-Path $env:APPDATA "EmuDeck\Emulators\RPCS3\dev_flash"),
+    (Join-Path $WorkDir "dev_flash")
+)
+foreach ($cand in $DevFlashCandidates) {
+    if (Test-Path $cand) {
+        $env:PS3_DEV_FLASH = $cand
+        break
+    }
+}
 
-Write-Host "Starting Heavenly Sword (BCUS98132) [Windows x64 Vulkan]..." -ForegroundColor Cyan
-Write-Host "  F1 = FPS HUD | F2 = Settings Menu | Alt+Enter / F11 = Fullscreen"
-Write-Host "  Logs: $sessionDir"
+Write-Host "==========================================================" -ForegroundColor Cyan
+Write-Host "  Heavenly Sword (BCUS98132) - Windows x64 Native Vulkan  " -ForegroundColor Cyan
+Write-Host "==========================================================" -ForegroundColor Cyan
+Write-Host "  EXE:        $ExePath"
+Write-Host "  ELF:        $ElfPath"
+Write-Host "  VFS/Disc:   $DiscRoot"
+Write-Host "  SPIR-V:     $SpirvDir"
+Write-Host "  Input:      XInput + port\input.toml"
+Write-Host ""
 
-$stdoutLog = Join-Path $sessionDir "stdout.log"
-$stderrLog = Join-Path $sessionDir "stderr.log"
-
-$p = Start-Process -FilePath $exe `
-    -ArgumentList "`"$elf`"" `
-    -WorkingDirectory (Join-Path $root "work\port\build") `
-    -RedirectStandardOutput $stdoutLog `
-    -RedirectStandardError $stderrLog `
-    -NoNewWindow `
-    -PassThru `
-    -Wait
-
-exit $p.ExitCode
+Push-Location $RepoRoot
+try {
+    & $ExePath $ElfPath
+} finally {
+    Pop-Location
+}

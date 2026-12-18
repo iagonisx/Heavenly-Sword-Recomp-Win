@@ -13,28 +13,34 @@ Last updated: 2026-12-18
 | Subsystem | Status | Verified Evidence |
 |---|---|---|
 | Disc EBOOT Decryption (`BCUS98132`) | **IMPLEMENTED** | `EBOOT.elf` (`18,377,288` bytes), valid PPC64 ELF magic `7F454C4602020166`, WWS PM FNV-1a exact match. |
-| PPU Static Recompilation (6 TOCs + Jump Tables) | **IMPLEMENTED** | `53,794` PPU functions lifted across `31` chunks (`ppu_recomp_000..030.cpp`), `4,888` TOC-switch stubs, `800` jump-table dispatchers, `165` HLE imports across `13` PS3 libraries. |
-| Embedded SPU ELFs (Havok Collide, FMOD Ex, Havok Integrate) | **IMPLEMENTED** | `3` SPU ELFs extracted (`385,852` bytes total) and lifted: `spu_0000` (`1,680` funcs), `spu_0001` (FMOD Ex), `spu_0002` (`902` funcs) + `spu_workloads.c`. |
-| WWS Job Manager Policy Module (`0x1009A900`) | **IMPLEMENTED** | `187` SPU functions lifted (`hs_job_pm`, LS `0xA00`, `--return-entries`, `--extra-funcs 0xA2C`), registered under FNV-1a `0x231CD5AA1CB29C4D` via `pm_register.c` included in `spu_workloads.c`. |
-| WWS Job Modules (`0xC0DEC0DE`) | **IMPLEMENTED** | All `12` job modules extracted and lifted (`5,720` SPU functions total, `image ids 200..211`, `13` unsupported `.word`/data instructions across 2 modules). |
-| Windows x64 Native Module Build (`clang` + `lld`) | **IMPLEMENTED** | `54/54` translation units compiled (`x86-64-v3`) and linked into `work/port/build/Infamous2Game.dll` (`139.7 MB`) in `3m43s` with `0` errors. |
-| Windows Vulkan Boot & RSX Pipeline | **PARTIALLY IMPLEMENTED** | Window `'Heavenly Sword'` opens via Vulkan (`1280x720`), `FIOS 1.1b3` initializes, `cellSpurs` adds WWS PM (`wid=0`), reads `global.wad`, compiles guest Vulkan pipelines, renders `600` frames in `10s` with `PS3_RSX_SPLIT=0` + `GCM_FLIP_IMMEDIATE=1`. Full menu/prologue/chapter 1 gameplay not yet interactively verified on Windows. |
-| Havok SPU Anti-Freeze (`slot_rereq` x86-64 port) | **RESEARCHED** | Upstream macOS fix in `tools/spu_patches.py` uses ARM64 `cntvct_el0` or `spurs_port_request_lost`; needs x86-64 Windows port (`ps3_ms_now()`). |
+| PPU Static Recompilation (6 TOCs + Jump Tables) | **IMPLEMENTED** | `53,470` PPU functions lifted across `12` chunks via patched `ps3recomp` (`d81c393e`), `4,888` TOC-switch stubs, `6` jump-table dispatchers, `165` HLE imports across `13` PS3 libraries, `hs_aspect_hook` applied. |
+| Embedded SPU ELFs (Havok Collide, FMOD Ex, Havok Integrate) | **IMPLEMENTED** | `3` SPU ELFs extracted and lifted: `spu_0000` (`1,680` funcs, `slot_rereq` patch applied), `spu_0001` (FMOD Ex, `1,682` funcs), `spu_0002` (`902` funcs) + `spu_workloads.c`. |
+| WWS Job Manager Policy Module (`0x1009A900`) | **IMPLEMENTED** | `187` SPU functions lifted (`hs_job_pm`, LS `0xA00`), registered under FNV-1a `0x231CD5AA1CB29C4D` via `pm_register.c`, resolved at runtime (`image=980001`) on 5 SPUs. |
+| WWS Job Modules (`0xC0DEC0DE`) | **IMPLEMENTED** | All `12` WWS job modules extracted and lifted (`4,399` SPU functions total, **`0` unsupported instructions**) + `jobmods_register.c`. |
+| Full Toolkit Patch Parity (`ps3recomp-d81c393e-hs.patch`) | **IMPLEMENTED** | Built natively from `sp00nznet/ps3recomp` (`d81c393e`) with `patches/ps3recomp-d81c393e-hs.patch` applied cleanly + Win32 Vulkan shims (`SRWLOCK`/`QueryPerformanceCounter` in `rsx_draw_engine.c` and `rsx_vulkan_backend.c`). |
+| Native Windows x64 Vulkan Build (`Clang 19.1.5` + `Ninja`) | **IMPLEMENTED** | Compiled and linked `work/build_win/HeavenlySwordRecomp.exe` (`226 MB`) with `-DPS3RECOMP_RSX_VULKAN=ON`, LunarG Vulkan SDK 1.4.370.0 (`glslang` + `SPIRV-Tools-opt`), WASAPI audio, and XInput (`XInput1_4.dll`). |
+| Windows Vulkan Boot & Guest Shaders (`glslang` HLSL→SPIR-V) | **PARTIALLY IMPLEMENTED** | Verified native boot on AMD Radeon RX 6750 XT: Win32 Vulkan swapchain `1280x720`, `guest programs: on (HLSL -> SPIR-V through glslang)`, WWS PM `wid=0` resolved (`0x231CD5AA1CB29C4D`), streamed past the old `192,759`-byte `global.wad` deadlock (`395,017+` bytes), compiled guest RSX pipelines (`-> ok`), allocated `256 MB` Vulkan vertex cache. Interactive playtest through HDD install, menu, Prologue, and Chapter 1 is the next step. |
+| Havok SPU Anti-Freeze (`slot_rereq`) | **IMPLEMENTED** | `tools/spu_patches.py` applied cleanly to `spu_0000_at_00FB6900` calling `spurs_port_request_lost` from patched `cellSpurs.c`. |
 | FMOD Ex Audio on Windows (WASAPI) | **UNVERIFIED** | `spu_0001` lifted and linked; live audio playback past boot logos needs interactive verification. |
-| Full Toolkit Patch Parity (`ps3recomp-d81c393e-hs.patch`) | **PARTIALLY IMPLEMENTED** | Currently using prebuilt Windows Vulkan `ps3recomp` engine (`PS3_MODULE_ABI 3`). Full native `HeavenlySwordRecomp.exe` CMake build on Windows requires MSVC/Clang + CMake + Vulkan SDK to apply all `cellGcmSys.c` / `spurs_job.c` patches directly. |
+| XInput Controller (`XInput1_4.dll`) | **PARTIALLY IMPLEMENTED** | `cellPad` loads `XInput1_4.dll` and begins polling port 0; button mapping verification in-game pending interactive playtest. |
 
-## Known Issues & Unsupported Instructions
-- **Black screen after reading `global.wad` (current prebuilt engine limitation):**
-  - The game initializes `FIOS 1.1b3`, `cellSpurs` (`wid=0`, WWS PM `0x1009A900`), reads `game.config`, `territory.config`, and `192,759` bytes of `global.wad`, compiles 2 Vulkan pipelines, and then blocks in PPU wait loop `0x00B3A648` (`timer_usleep(30 us)`) while `"Job Manager Event Handler"` (`tid=8`) waits on `event_queue_receive(q=1)`.
-  - **Root cause:** The prebuilt Windows `Infamous2Recomp.exe` engine lacks the Heavenly Sword-specific `cellSpurs.c` (489 lines: `cellSpursAddWorkload`, `cellSpursReadyCountStore`, `jc_execute`, `_cellSpursLFQueueInitialize`, `spurs_port_request_lost`) and `cellGcmSys.c` (263 lines) patches from `patches/ps3recomp-d81c393e-hs.patch`.
-  - **Fix path:** Build a dedicated native `HeavenlySwordRecomp.exe` on Windows from `sp00nznet/ps3recomp` (`d81c393e`) with `patches/ps3recomp-d81c393e-hs.patch` applied (requires CMake, Ninja, Windows C++ SDK/Clang, and Vulkan SDK).
-- **SPU unsupported instructions (data words in `.text`):**
-  - `spu_0000_at_00FB6900`: `79` `.word` (embedded data/padding in `.text`).
-  - `spu_0002_at_01147C00`: `42` `.word`.
-  - `jobmod_043ba61c7688_e8bd8`: `10` unsupported instructions.
-  - `jobmod_5aba0227bfe5_e40`: `3` unsupported instructions.
+## Build Environment (Windows x64)
+- **Compiler:** Visual Studio 2022 Build Tools (17.14) + LLVM Clang `19.1.5` (`clang.exe` / `clang++.exe`)
+- **Build System:** CMake `4.4.4` + Ninja `1.13.2`
+- **Graphics/Shaders:** LunarG Vulkan SDK `1.4.370.0` (`vulkan-1.dll`, `glslang.lib`, `SPIRV.lib`, `SPIRV-Tools-opt.lib`)
+- **Port CMake Additions (`port/CMakeLists.txt`):**
+  - Automatic LunarG Vulkan SDK `glslang::glslang` / `glslang::SPIRV` / `SPIRV-Tools-opt` imported-target resolution on Windows.
+  - 64 MB Windows main-thread stack reservation (`/STACK:67108864`).
+- **Port Runner Additions (`port/main.cpp`, `port/aspect.cpp`, `port/stubs.cpp`):**
+  - `#ifdef _WIN32` selection of `rsx_vulkan_backend_*` when `PS3RECOMP_RSX_VULKAN` is defined (macOS Metal and Android Vulkan untouched).
+  - Win32 `QueryPerformanceCounter`, `std::mutex`/`std::condition_variable` doorbell, and `_putenv_s` `setenv`/`unsetenv`.
+  - `extern "C" uint8_t* vm_base` linkage fix in `port/aspect.cpp` and Win32 `cellAudio_host_volume` / `cellPad_host_controller_kind` in `port/stubs.cpp`.
+
+## Known Notes
+- **`PS3RECOMP_RSX_PRESENT_THREAD` on Windows:** `rsx_present_thread.h` currently requires POSIX threads and falls back cleanly to presenting on the frame-clock thread on Windows (`presents stay on the presenting thread`). Porting `rsx_present_thread.h` to Win32 threads is a future performance optimization if needed.
+- **Unbuffered stdout on mechanical HDDs:** Redirecting `stdout` to a file on a spinning HDD with `_IONBF` slows startup prints; `tools/play_win.ps1` launches directly in the console.
 
 ## Next Recommended Engineering Tasks
-1. Run an interactive playtest via `Play Heavenly Sword.cmd` through the logos, 1.6 GB HDD install screen, title menu, and Prologue, and inspect `work/play/<session>/stdout.log` and `stderr.log`.
-2. Port `tools/spu_patches.py` (`slot_rereq` for `spu_0000_at_00FB6900`) to x86-64 using `ps3_ms_now()` so Chapter 1 fort battles do not deadlock.
-3. Verify FMOD Ex SPU audio output (`spu_0001`) and controller mapping (`port/input.toml`) on Windows XInput/DualSense.
+1. Run an interactive playtest via `Play Heavenly Sword.cmd` through the logos, 1.6 GB HDD install screen, title menu, Prologue, and Chapter 1 fort battle.
+2. Verify FMOD Ex SPU audio output (WASAPI) and XInput controller responsiveness (`port/input.toml`).
+3. Port `rsx_present_thread.h` to Win32 threads if Chapter 1 frame pacing benefits from async presentation.

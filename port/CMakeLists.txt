@@ -69,6 +69,50 @@ message(STATUS "Lifted sources:  ${RECOMP_SOURCE_COUNT} file(s)")
 # ---------------------------------------------------------------------------
 # ps3recomp runtime library
 # ---------------------------------------------------------------------------
+# On Windows with LunarG Vulkan SDK, glslang's packaged CMake config has a
+# nested Lib/cmake/glslang/glslang layout that find_package(glslang CONFIG)
+# misses. Provide the imported targets directly from VULKAN_SDK so guest PS3
+# shaders (HLSL -> SPIR-V) and SPIRV-Tools-opt are enabled automatically.
+if(WIN32 AND PS3RECOMP_RSX_VULKAN AND DEFINED ENV{VULKAN_SDK} AND NOT TARGET glslang::glslang)
+    file(TO_CMAKE_PATH "$ENV{VULKAN_SDK}" _VK_SDK)
+    if(EXISTS "${_VK_SDK}/Lib/glslang.lib" AND EXISTS "${_VK_SDK}/Include/glslang/Public/ShaderLang.h")
+        if(EXISTS "${_VK_SDK}/Lib/SPIRV-Tools-opt.lib" AND EXISTS "${_VK_SDK}/Lib/SPIRV-Tools.lib")
+            add_library(SPIRV-Tools-opt STATIC IMPORTED GLOBAL)
+            set_target_properties(SPIRV-Tools-opt PROPERTIES
+                IMPORTED_LOCATION "${_VK_SDK}/Lib/SPIRV-Tools-opt.lib"
+                INTERFACE_INCLUDE_DIRECTORIES "${_VK_SDK}/Include"
+                INTERFACE_LINK_LIBRARIES "${_VK_SDK}/Lib/SPIRV-Tools.lib")
+        endif()
+        add_library(glslang::glslang STATIC IMPORTED GLOBAL)
+        set(_glslang_deps "")
+        foreach(_dep OSDependent MachineIndependent GenericCodeGen)
+            if(EXISTS "${_VK_SDK}/Lib/${_dep}.lib")
+                list(APPEND _glslang_deps "${_VK_SDK}/Lib/${_dep}.lib")
+            endif()
+        endforeach()
+        if(TARGET SPIRV-Tools-opt)
+            list(APPEND _glslang_deps SPIRV-Tools-opt)
+        endif()
+        set_target_properties(glslang::glslang PROPERTIES
+            IMPORTED_LOCATION "${_VK_SDK}/Lib/glslang.lib"
+            INTERFACE_INCLUDE_DIRECTORIES "${_VK_SDK}/Include"
+            INTERFACE_LINK_LIBRARIES "${_glslang_deps}")
+        add_library(glslang::SPIRV STATIC IMPORTED GLOBAL)
+        set_target_properties(glslang::SPIRV PROPERTIES
+            IMPORTED_LOCATION "${_VK_SDK}/Lib/SPIRV.lib"
+            INTERFACE_INCLUDE_DIRECTORIES "${_VK_SDK}/Include"
+            INTERFACE_LINK_LIBRARIES "glslang::glslang")
+        if(EXISTS "${_VK_SDK}/Lib/glslang-default-resource-limits.lib")
+            add_library(glslang::glslang-default-resource-limits STATIC IMPORTED GLOBAL)
+            set_target_properties(glslang::glslang-default-resource-limits PROPERTIES
+                IMPORTED_LOCATION "${_VK_SDK}/Lib/glslang-default-resource-limits.lib"
+                INTERFACE_INCLUDE_DIRECTORIES "${_VK_SDK}/Include")
+        endif()
+        set(glslang_FOUND ON)
+        set(glslang_VERSION "VulkanSDK")
+    endif()
+endif()
+
 # Built from source as a subdirectory rather than imported as a prebuilt
 # archive. A static library carries none of its own link requirements, so an
 # imported one arrives without SDL2, pthreads, the Metal frameworks or the
@@ -272,6 +316,11 @@ if(WIN32)
         gdi32
         winmm
     )
+    if(MSVC)
+        target_link_options(${PROJECT_NAME} PRIVATE "/STACK:67108864")
+    else()
+        target_link_options(${PROJECT_NAME} PRIVATE "-Wl,/STACK:67108864")
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------

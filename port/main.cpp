@@ -33,7 +33,13 @@
 /* The lifter's generated header, which declares ppu_context and the function
  * table. It comes first: everything below is written against that struct. */
 #include <algorithm>
+#ifdef _WIN32
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#else
 #include <pthread.h>
+#endif
 #include <time.h>
 #include "ppu_recomp.h"
 
@@ -73,6 +79,16 @@ static int quit_signal_take(void);   /* SIGINT/SIGTERM asked to quit (below) */
  * there is nothing to shim: the 15.6 ms default timer granularity this works
  * around is a Windows problem. */
 #include <timeapi.h>
+
+static int setenv(const char* name, const char* value, int overwrite)
+{
+    if (!overwrite && getenv(name) != nullptr) return 0;
+    return _putenv_s(name, value ? value : "");
+}
+static int unsetenv(const char* name)
+{
+    return _putenv_s(name, "");
+}
 #endif
 
 /* ---------------------------------------------------------------------------
@@ -144,7 +160,7 @@ unsigned cellGcm_flip_request_count(void);
  * path anywhere else -- the same selection runtime/host/host_posix.c and the
  * toolkit's boot harness make. All three expose the same three entry points,
  * so the frame clock below is backend-agnostic. */
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(PS3RECOMP_RSX_VULKAN)
 extern "C" int  rsx_d3d12_backend_init(uint32_t w, uint32_t h, const char* title);
 extern "C" void rsx_d3d12_backend_present(void);
 extern "C" int  rsx_d3d12_backend_pump_messages(void);
@@ -160,10 +176,8 @@ extern "C" int  rsx_metal_backend_pump_messages(void);
 #  define rsx_backend_present rsx_metal_backend_present
 #  define rsx_backend_pump    rsx_metal_backend_pump_messages
 #  define RSX_BACKEND_NAME    "Metal"
-#elif defined(__ANDROID__) && defined(PS3RECOMP_RSX_VULKAN)
-/* Android: the Vulkan backend, with its SDL window (hs_android.cpp sets
- * PS3RECOMP_VK_WINDOW and the guest-program path, as the PES 2013 and
- * Resistance ports do on the same tablet). */
+#elif defined(PS3RECOMP_RSX_VULKAN)
+/* Vulkan backend (Android SDL window, Windows Win32 VK_KHR_win32_surface, or Linux). */
 extern "C" int  rsx_vulkan_backend_init(uint32_t w, uint32_t h, const char* title);
 extern "C" void rsx_vulkan_backend_present(void);
 extern "C" int  rsx_vulkan_backend_pump_messages(void);
@@ -219,9 +233,17 @@ extern "C" unsigned ppu_boot_frames_presented(void)
  * 16.683 ms vblank or to see a frame that came 3 ms late. */
 static unsigned long long mono_us(void)
 {
+#ifdef _WIN32
+    static LARGE_INTEGER freq = {};
+    if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    return (unsigned long long)((now.QuadPart * 1000000LL) / freq.QuadPart);
+#else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (unsigned long long)ts.tv_sec * 1000000ull + (unsigned long long)ts.tv_nsec / 1000u;
+#endif
 }
 
 /* RSX_PACE_LOG=<seconds>: frame pacing, which an average frame rate hides. Each line
@@ -288,6 +310,26 @@ static void present_guest_frame(void)
  * of up to a pass later. Everything still runs on this thread. */
 /* Weak: the r8 toolkit rings it from SPU stores of `put`; upstream v0.19 has
  * no doorbell, and then the clock just keeps its fixed cadence. */
+#ifdef _WIN32
+extern "C" { void (*g_gcm_put_doorbell)(void) = nullptr; }
+static std::mutex s_db_mtx;
+static std::condition_variable s_db_cv;
+static int s_db_rung = 0;
+static void put_doorbell(void)
+{
+    std::lock_guard<std::mutex> lk(s_db_mtx);
+    s_db_rung = 1;
+    s_db_cv.notify_one();
+}
+static void frame_clock_wait(int us)
+{
+    std::unique_lock<std::mutex> lk(s_db_mtx);
+    if (!s_db_rung) {
+        s_db_cv.wait_for(lk, std::chrono::microseconds(us), [] { return s_db_rung != 0; });
+    }
+    s_db_rung = 0;
+}
+#else
 extern "C" { __attribute__((weak)) void (*g_gcm_put_doorbell)(void) = nullptr; }
 static pthread_mutex_t s_db_mtx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  s_db_cv  = PTHREAD_COND_INITIALIZER;
@@ -313,6 +355,7 @@ static void frame_clock_wait(int us)
     s_db_rung = 0;
     pthread_mutex_unlock(&s_db_mtx);
 }
+#endif
 
 static DWORD WINAPI frame_clock(LPVOID)
 {
