@@ -1,4 +1,6 @@
-# Heavenly Sword — static recompilation for PC (macOS)
+# Heavenly Sword — static recompilation for PC (macOS + Windows x64)
+
+> **Windows x64 Vulkan Port (by [iagonisx](https://github.com/iagonisx)):** This fork extends [erikomis/heavenly-sword-recomp](https://github.com/erikomis/heavenly-sword-recomp) to **Windows x64 (Vulkan)** while keeping the macOS/arm64 Metal codebase intact. See [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md), [`docs/SPU_RECOMPILATION.md`](docs/SPU_RECOMPILATION.md), and [`tools/play_win.ps1`](tools/play_win.ps1) / [`Play Heavenly Sword.cmd`](Play%20Heavenly%20Sword.cmd).
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
