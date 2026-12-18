@@ -68,18 +68,19 @@ def main():
                      json.dumps([{"start": a, "end": b} for a, b in functions], indent=2).encode())
     with tempfile.TemporaryDirectory() as temp:
         out = Path(temp)
-        subprocess.run([sys.executable, str(tk / "tools/spu_lifter.py"), str(dest / "image.bin"),
-                        "--base", hex(PM_BASE), "--functions", str(dest / "functions.json"),
-                        "--symbol-prefix", "hs_job_pm_", "--return-entries",
-                        # The interrupt vector (SPU_RdEventStat events 0x402 enter
-                        # at LS 0xA2C): the function scan leaves 0xA2C-0xA60 as a
-                        # gap, so every interrupt -- about 17,000 a second in the
-                        # chapter 1 fight -- was stepped and then interpreted
-                        # from 0xA68 to the next lifted entry.
-                        "--extra-funcs", "0xA2C",
-                        "--output", str(out), "--report", str(out / "lift.json")],
-                       check=True, stdout=subprocess.DEVNULL)
+        lifter_src = (tk / "tools/spu_lifter.py").read_text(encoding="utf-8", errors="replace")
+        has_report = "--report" in lifter_src
+        cmd = [sys.executable, str(tk / "tools/spu_lifter.py"), str(dest / "image.bin"),
+               "--base", hex(PM_BASE), "--functions", str(dest / "functions.json"),
+               "--symbol-prefix", "hs_job_pm_", "--return-entries",
+               "--extra-funcs", "0xA2C",
+               "--output", str(out)]
+        if has_report:
+            cmd += ["--report", str(out / "lift.json")]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
         for name in ("spu_recomp.c", "spu_recomp.h", "lift.json"):
+            if not (out / name).exists():
+                continue
             content = (out / name).read_bytes()
             content = content.replace(b'"../../runtime/spu/spu_helpers.h"', b'"spu_helpers.h"')
             content = content.replace(b'"../../runtime/spu/spu_context.h"', b'"spu_context.h"')

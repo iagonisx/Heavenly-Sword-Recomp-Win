@@ -91,3 +91,7 @@ runs/
 .idea/
 __pycache__/
 *.pyc
+
+# Windows local build, decrypted EBOOT, lifted sources, and runtime logs
+work/
+
