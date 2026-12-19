@@ -124,7 +124,10 @@ add_subdirectory("${PS3RECOMP_DIR}" "${CMAKE_BINARY_DIR}/ps3recomp_sdk"
 # runtime holds the draw engine, the SPU channels and the MFC; its own target only,
 # because a flag on the game target would recompile every lifted chunk.
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-    target_compile_options(ps3recomp_runtime PRIVATE -O2)
+    target_compile_options(ps3recomp_runtime PRIVATE -O3)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64|X86_64")
+        target_compile_options(ps3recomp_runtime PRIVATE -mavx2 -mfma)
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------
@@ -273,7 +276,11 @@ if(SPU_SOURCES)
         INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/runtime/spu"
         COMPILE_DEFINITIONS SPU_USE_DISPATCH_MT)
     if(NOT MSVC OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-        set_source_files_properties(${SPU_SOURCES} PROPERTIES COMPILE_OPTIONS "-O2")
+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
+            set_source_files_properties(${SPU_SOURCES} PROPERTIES COMPILE_OPTIONS "-O2;-mavx2;-mfma")
+        else()
+            set_source_files_properties(${SPU_SOURCES} PROPERTIES COMPILE_OPTIONS "-O2")
+        endif()
     endif()
 endif()
 

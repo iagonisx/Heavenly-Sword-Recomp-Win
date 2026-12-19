@@ -34,6 +34,7 @@
  * table. It comes first: everything below is written against that struct. */
 #include <algorithm>
 #ifdef _WIN32
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
@@ -303,6 +304,8 @@ static unsigned long long mono_us(void)
  * has the time between presents (median, 95th and 99th percentile, worst), how many
  * were late against 60 Hz (> 20 ms) and against 30 Hz (> 37 ms), and the worst time
  * the present call itself blocked this thread, which also drains the FIFO. */
+static unsigned long long g_prof_fifo_us = 0, g_prof_wait_us = 0;
+
 static void pace_note(unsigned long long t0, unsigned long long t1)
 {
     enum { CAP = 4096 };
@@ -320,9 +323,30 @@ static void pace_note(unsigned long long t0, unsigned long long t1)
     std::sort(iv, iv + n);
     unsigned late60 = 0, late30 = 0;
     for (unsigned i = 0; i < n; i++) { late60 += iv[i] > 20000u; late30 += iv[i] > 37000u; }
-    fprintf(stderr, "[pace] %.1f fps | p50 %.1f p95 %.1f p99 %.1f max %.1f ms | >20ms %u >37ms %u | present max %.1f ms\n",
-            n * 1000000.0 / (double)(t1 - window_start), iv[n / 2] / 1000.0, iv[n * 95 / 100] / 1000.0,
-            iv[n * 99 / 100] / 1000.0, iv[n - 1] / 1000.0, late60, late30, worst_present / 1000.0);
+    const double win_us = (double)(t1 - window_start);
+    const double fifo_pct = 100.0 * (double)g_prof_fifo_us / win_us;
+    const double wait_pct = 100.0 * (double)g_prof_wait_us / win_us;
+    g_prof_fifo_us = 0; g_prof_wait_us = 0;
+    fprintf(stderr, "[pace] %.1f fps | p50 %.1f p95 %.1f p99 %.1f max %.1f ms | >20ms %u >37ms %u | present max %.1f ms | fifo %.0f%% wait %.0f%%\n",
+            n * 1000000.0 / win_us, iv[n / 2] / 1000.0, iv[n * 95 / 100] / 1000.0,
+            iv[n * 99 / 100] / 1000.0, iv[n - 1] / 1000.0, late60, late30, worst_present / 1000.0, fifo_pct, wait_pct);
+#ifdef _WIN32
+    {
+        static FILE* pf = nullptr;
+        if (!pf) {
+            const char* tmp = getenv("TEMP");
+            char p[MAX_PATH];
+            snprintf(p, sizeof p, "%s\\hs_pace.log", (tmp && *tmp) ? tmp : ".");
+            pf = fopen(p, "w");
+        }
+        if (pf) {
+            fprintf(pf, "[pace] %.1f fps | p50 %.1f p95 %.1f p99 %.1f max %.1f ms | >20ms %u >37ms %u | present max %.1f ms | fifo %.0f%% wait %.0f%%\n",
+                    n * 1000000.0 / win_us, iv[n / 2] / 1000.0, iv[n * 95 / 100] / 1000.0,
+                    iv[n * 99 / 100] / 1000.0, iv[n - 1] / 1000.0, late60, late30, worst_present / 1000.0, fifo_pct, wait_pct);
+            fflush(pf);
+        }
+    }
+#endif
     n = 0; worst_present = 0; window_start = t1;
 }
 
@@ -402,20 +426,29 @@ static void present_guest_frame(void)
 extern "C" { void (*g_gcm_put_doorbell)(void) = nullptr; }
 static std::mutex s_db_mtx;
 static std::condition_variable s_db_cv;
-static int s_db_rung = 0;
+static std::atomic<int> s_db_rung{0};
 static void put_doorbell(void)
 {
-    std::lock_guard<std::mutex> lk(s_db_mtx);
-    s_db_rung = 1;
+    s_db_rung.store(1, std::memory_order_release);
     s_db_cv.notify_one();
 }
 static void frame_clock_wait(int us)
 {
-    std::unique_lock<std::mutex> lk(s_db_mtx);
-    if (!s_db_rung) {
-        s_db_cv.wait_for(lk, std::chrono::microseconds(us), [] { return s_db_rung != 0; });
+    if (s_db_rung.exchange(0, std::memory_order_acq_rel)) return;
+    if (us < 1000) {
+        const unsigned long long deadline = mono_us() + (unsigned long long)us;
+        while (!s_db_rung.load(std::memory_order_acquire) && mono_us() < deadline) {
+            SwitchToThread();
+        }
+        s_db_rung.store(0, std::memory_order_release);
+        return;
     }
-    s_db_rung = 0;
+    std::unique_lock<std::mutex> lk(s_db_mtx);
+    if (!s_db_rung.load(std::memory_order_acquire)) {
+        s_db_cv.wait_for(lk, std::chrono::microseconds(us),
+                         [] { return s_db_rung.load(std::memory_order_acquire) != 0; });
+    }
+    s_db_rung.store(0, std::memory_order_release);
 }
 #else
 extern "C" { __attribute__((weak)) void (*g_gcm_put_doorbell)(void) = nullptr; }
@@ -461,7 +494,11 @@ static DWORD WINAPI frame_clock(LPVOID)
      * on a label the drain writes, and it moves `put` from the PPU too, which rings no
      * doorbell, so this is added to each of those waits. A pass with nothing to do is
      * cheap. */
+#ifdef _WIN32
+    int clock_us = 100;
+#else
     int clock_us = 1000;
+#endif
     { const char* e = getenv("PS3_FRAMECLOCK_US"); if (e && atoi(e) > 0) clock_us = atoi(e); }
     /* PS3_VBLANK_US: 59.94 Hz, as the console and a 60 Hz display. The whole 16 ms this
      * used to be is 62.5 Hz, which runs the title 4% fast and drifts against the display:
@@ -495,8 +532,10 @@ static DWORD WINAPI frame_clock(LPVOID)
     { const char* e = getenv("HS_PRESENT_TWICE"); present_twice = e && e[0] == '1'; }
 
     for (;;) {
+        const unsigned long long tw0 = mono_us();
         frame_clock_wait(clock_us);
         const unsigned long long now = mono_us();
+        g_prof_wait_us += now - tw0;
         if (quit_signal_take()) ps3_host_quit("SIGINT/SIGTERM");
 
         int fired = 0;
@@ -515,7 +554,11 @@ static DWORD WINAPI frame_clock(LPVOID)
             /* Drain the FIFO every tick. This is what writes the RSX sync-fence
              * labels the game's per-frame logic blocks on, so it has to keep
              * advancing at 60 Hz even while present() throttles. */
-            if (rsx_ok) cellGcm_rsx_process_fifo();
+            if (rsx_ok) {
+                const unsigned long long tf0 = mono_us();
+                cellGcm_rsx_process_fifo();
+                g_prof_fifo_us += mono_us() - tf0;
+            }
             next_tick += vblank_us;
             fired++;
         }
@@ -530,7 +573,11 @@ static DWORD WINAPI frame_clock(LPVOID)
                 present_guest_frame();
                 if (!present_twice) { last_fc = cellGcm_flip_request_count(); last_fc_present = now; }
             }
-            cellGcm_rsx_process_fifo();
+            {
+                const unsigned long long tf0 = mono_us();
+                cellGcm_rsx_process_fifo();
+                g_prof_fifo_us += mono_us() - tf0;
+            }
 
             /* Window events at most every 4 ms: a windowed pump is a dispatch_sync to
              * the main thread, and this loop runs far more often than that. */
@@ -802,6 +849,14 @@ static void hs_defaults(void)
     /* Batch RSX draws per Vulkan submission (up to 512 draws/submit) instead of
      * submitting and fencing every individual draw call. */
     setenv("VK_DRAW_BATCH", "1", 0);
+    setenv("VK_DRAW_BATCH_ASYNC", "1", 0);
+    setenv("GCM_ENGINE_RUNS", "1", 0);
+    setenv("SPU_FLOAT_RZ", "1", 0);
+    setenv("PS3RECOMP_VK_DIRECT_PRESENT", "1", 0);
+    setenv("PS3RECOMP_VK_GUEST_PROGRAMS", "1", 0);
+    setenv("PS3_VERBOSE", "0", 0);
+    setenv("PS3_FRAMECLOCK_US", "100", 0);
+    setenv("AUDIO_ELASTIC", "1", 0);
 #endif
     /* PS3_ASPECT=auto (also unset)  fullscreen and borderless take the shape
      *     of the screen they fill: a MacBook's 3024x1964 panel (1.54:1) gets
