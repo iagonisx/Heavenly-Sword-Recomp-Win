@@ -385,6 +385,9 @@ option(HS_PPU_SEPARATE_CONTEXT_MEMORY
     "CPU contexts are allocated separately from guest RAM (Clang alias-analysis hint)" ON)
 if(NOT MSVC)
     set_property(SOURCE ${RECOMP_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "${HS_PPU_OPT}")
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64|X86_64")
+        set_property(SOURCE ${RECOMP_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "-mavx2;-mfma")
+    endif()
 endif()
 if(HS_PPU_SEPARATE_CONTEXT_MEMORY)
     # ppu_run's context is on the host stack; other PPU contexts are in the

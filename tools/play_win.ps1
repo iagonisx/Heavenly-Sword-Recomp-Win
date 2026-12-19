@@ -5,7 +5,8 @@
 param(
     [switch]$VerboseLog,
     [switch]$PaceLog,
-    [switch]$SaveLog
+    [switch]$SaveLog,
+    [switch]$Settings
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,6 +19,12 @@ $DiscRoot     = Join-Path $WorkDir "disc"
 $Rpcs3Dir     = Join-Path $WorkDir "rpcs3"
 $SpirvDir     = Join-Path $WorkDir "cache\spirv"
 $PipeGuardDir = Join-Path $WorkDir "cache\pipeguard"
+$SettingsFile = Join-Path $Rpcs3Dir "win_settings.ini"
+$SettingsGui  = Join-Path $PSScriptRoot "hs_settings.ps1"
+
+if ($Settings) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $SettingsGui -LaunchAfter
+}
 
 if (-not (Test-Path $ExePath)) {
     Write-Host "[ERRO] Executavel nativo nao encontrado: $ExePath" -ForegroundColor Red
@@ -57,12 +64,29 @@ $env:GCM_ENGINE_RUNS             = "1"
 $env:VK_DRAW_BATCH               = "1"
 $env:VK_DRAW_BATCH_ASYNC         = "1"
 $env:SPU_FLOAT_RZ                = "1"
+$env:PS3RECOMP_SPURS_WORKER_WAKE = "1"
 $env:PS3_FRAMECLOCK_US           = "100"
 $env:PS3RECOMP_SPIRV_CACHE       = $SpirvDir
 $env:PS3RECOMP_VK_PIPE_GUARD     = $PipeGuardDir
 $env:PS3RECOMP_VK_PIPELINE_CACHE = Join-Path $WorkDir "cache\vk_pipelines.bin"
 $env:AUDIO_ELASTIC               = "1"
 $env:PS3_VERBOSE                 = if ($VerboseLog) { "1" } else { "0" }
+$env:PS3_WIN_SETTINGS            = $SettingsFile
+$env:PS3_SETTINGS_CMD            = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$SettingsGui`""
+
+# Load saved graphics settings from win_settings.ini (F2 menu)
+if (Test-Path $SettingsFile) {
+    Get-Content $SettingsFile | ForEach-Object {
+        if ($_ -match '^([^=]+)=(.*)$') {
+            $k = $Matches[1].Trim()
+            $v = $Matches[2].Trim()
+            if ($k -and $v -ne "") {
+                [System.Environment]::SetEnvironmentVariable($k, $v, "Process")
+            }
+        }
+    }
+}
+
 if ($PaceLog) {
     $env:RSX_PACE_LOG = "5"
 } else {
@@ -89,6 +113,7 @@ Write-Host "  ELF:        $ElfPath"
 Write-Host "  VFS/Disc:   $DiscRoot"
 Write-Host "  SPIR-V:     $SpirvDir"
 Write-Host "  Input:      XInput + port\input.toml"
+Write-Host "  Atalhos:    F2 = Menu Grafico (SMAA/CAS/Resolucao) | F11 / Alt+Enter = Tela Cheia" -ForegroundColor Yellow
 Write-Host ""
 
 $CrashLog   = Join-Path $env:TEMP "heavenly_sword_crash.log"

@@ -852,6 +852,7 @@ static void hs_defaults(void)
     setenv("VK_DRAW_BATCH_ASYNC", "1", 0);
     setenv("GCM_ENGINE_RUNS", "1", 0);
     setenv("SPU_FLOAT_RZ", "1", 0);
+    setenv("PS3RECOMP_SPURS_WORKER_WAKE", "1", 0);
     setenv("PS3RECOMP_VK_DIRECT_PRESENT", "1", 0);
     setenv("PS3RECOMP_VK_GUEST_PROGRAMS", "1", 0);
     setenv("PS3_VERBOSE", "0", 0);
