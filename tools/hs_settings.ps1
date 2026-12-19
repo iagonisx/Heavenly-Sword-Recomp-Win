@@ -25,6 +25,7 @@ $cfg = @{
     PS3_CONTRAST    = "1.00"
     PS3_WINDOW_MODE = "windowed"
     PS3_ASPECT      = "16:9"
+    PS3_FPS_CAP     = "0"
     PS3_TITLE_FPS   = "1"
 }
 
@@ -47,7 +48,7 @@ $gold     = [System.Drawing.Color]::FromArgb(214, 170, 70)
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "Heavenly Sword - Configuracoes Graficas (F2)"
-$form.Size = New-Object System.Drawing.Size(520, 560)
+$form.Size = New-Object System.Drawing.Size(520, 610)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedDialog"
 $form.MaximizeBox = $false
@@ -171,6 +172,11 @@ $cbAspect = Add-ComboRow "Proporcao (Aspect):" @(
     "auto (Tela Cheia)"
 ) $cfg.PS3_ASPECT $null
 
+$cbFps = Add-ComboRow "Trava de FPS (Ao Vivo):" @(
+    "0 (Desbloqueado - Ate 60 FPS)",
+    "30 (30 FPS Cravado - 100% Vel. Real / AFMF 2)"
+) $cfg.PS3_FPS_CAP "30 FPS cravado elimina camera lenta e dobra p/ 60 via AFMF 2."
+
 $chkFps = New-Object System.Windows.Forms.CheckBox
 $chkFps.Text = "Mostrar FPS na barra de titulo da janela"
 $chkFps.Checked = ($cfg.PS3_TITLE_FPS -ne "0")
@@ -194,6 +200,7 @@ function Save-Settings {
     $aa  = ($cbAA.SelectedItem -split ' ')[0]
     $win = ($cbWin.SelectedItem -split ' ')[0]
     $asp = ($cbAspect.SelectedItem -split ' ')[0]
+    $fps = ($cbFps.SelectedItem -split ' ')[0]
     $lines = @(
         "PS3_RES_SCALE=$res",
         "PS3_AA=$aa",
@@ -202,6 +209,7 @@ function Save-Settings {
         ("PS3_CONTRAST=" + ($tbCon.Value / 100.0).ToString("0.00", $inv)),
         "PS3_WINDOW_MODE=$win",
         "PS3_ASPECT=$asp",
+        "PS3_FPS_CAP=$fps",
         ("PS3_TITLE_FPS=" + $(if ($chkFps.Checked) { "1" } else { "0" }))
     )
     Set-Content -Path $SettingsFile -Value $lines -Encoding ASCII
@@ -238,6 +246,7 @@ $btnReset.Add_Click({
     $tbCon.Value = 100
     $cbWin.SelectedIndex = 0
     $cbAspect.SelectedIndex = 0
+    $cbFps.SelectedIndex = 0
     $chkFps.Checked = $true
     Save-Settings
 })

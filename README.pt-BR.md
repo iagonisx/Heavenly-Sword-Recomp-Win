@@ -44,7 +44,7 @@ Testado no **Windows 11 x64**:
     - **Nitidez:** **AMD FidelityFX CAS** (etapa RCAS do FSR, `0%–100%`) — aplica ao vivo no jogo
     - **Vibrance e Contraste** — aplicam ao vivo no jogo
     - **Modo de Tela:** Janela, Sem Bordas, Tela Cheia (`F11` / `Alt+Enter`), Proporção (`16:9`, `21:9`, `Auto`) e contador de FPS na barra de título.
-  - *Dica para GPUs AMD:* É possível ativar Frame Generation em hardware pelo **AMD Fluid Motion Frames (AFMF 2)** no AMD Adrenalin.
+    - **Trava de FPS (`PS3_FPS_CAP`):** Alterna ao vivo entre **Desbloqueado** (`45–56 FPS`) e **30 FPS Cravado (Sincronizado a 2 VBlanks)** para **100% de velocidade real** sem câmera lenta — ideal para dobrar para 60 FPS com **AMD Fluid Motion Frames (AFMF 2)** ou Lossless Scaling.
 - **Controles e Áudio:**
   - Suporte nativo a **XInput** (`XInput1_4.dll`) + teclado/mouse remapeáveis via [`port/input.toml`](port/input.toml).
   - Áudio nativo via **WASAPI** com sincronização elástica (`AUDIO_ELASTIC=1`).

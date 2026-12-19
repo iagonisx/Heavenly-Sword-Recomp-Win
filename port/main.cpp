@@ -530,6 +530,10 @@ static DWORD WINAPI frame_clock(LPVOID)
     /* HS_PRESENT_TWICE=1: the old behaviour, for comparison. */
     int present_twice = 0;
     { const char* e = getenv("HS_PRESENT_TWICE"); present_twice = e && e[0] == '1'; }
+    int fps_cap = 0;
+    { const char* e = getenv("PS3_FPS_CAP"); if (e && *e) fps_cap = atoi(e); }
+    unsigned vblank_seq = 0;
+    unsigned long long last_cap_check = 0;
 
     for (;;) {
         const unsigned long long tw0 = mono_us();
@@ -537,17 +541,38 @@ static DWORD WINAPI frame_clock(LPVOID)
         const unsigned long long now = mono_us();
         g_prof_wait_us += now - tw0;
         if (quit_signal_take()) ps3_host_quit("SIGINT/SIGTERM");
+#ifdef _WIN32
+        if (now - last_cap_check >= 500000ull) {
+            last_cap_check = now;
+            const char* sp = getenv("PS3_WIN_SETTINGS");
+            if (sp && *sp) {
+                FILE* sf = fopen(sp, "r");
+                if (sf) {
+                    char ln[128];
+                    while (fgets(ln, sizeof ln, sf)) {
+                        if (!strncmp(ln, "PS3_FPS_CAP=", 12)) { fps_cap = atoi(ln + 12); break; }
+                    }
+                    fclose(sf);
+                }
+            }
+        }
+#endif
 
         int fired = 0;
         while ((long long)(now - next_tick) >= 0 && fired < 240) {
+            vblank_seq++;
             cellGcmTickVBlank();
-            cellGcmTickFlip();
+            /* When PS3_FPS_CAP=30, release flips on every 2nd 60 Hz vblank
+             * (33.366 ms = 30.00 FPS exact) so the guest sees exact 2-vblank
+             * deltas and runs at 100% real-time speed with zero slow-motion. */
+            if (fps_cap != 30 || (vblank_seq & 1u) == 0u)
+                cellGcmTickFlip();
             /* Present a pending flip BEFORE draining any further. The flip
              * fires at a get==put frame boundary on the guest thread, so the
              * batch held right now is exactly the completed frame; presenting
              * after the drain races the guest's next-frame writes and shows a
              * mixed one. */
-            if (rsx_ok && cellGcm_take_flip_pending()) {
+            if (rsx_ok && (fps_cap != 30 || now - last_fc_present >= vblank_us * 2ull) && cellGcm_take_flip_pending()) {
                 present_guest_frame();
                 if (!present_twice) { last_fc = cellGcm_flip_request_count(); last_fc_present = now; }
             }
@@ -569,11 +594,12 @@ static DWORD WINAPI frame_clock(LPVOID)
          * apiece paces the guest into single-figure frame rates. The real RSX writes
          * them in microseconds. */
         if (rsx_ok) {
-            if (cellGcm_take_flip_pending()) {
+            const bool cap_ready = (fps_cap != 30) || (now - last_fc_present >= vblank_us * 2ull);
+            if (cap_ready && cellGcm_take_flip_pending()) {
                 present_guest_frame();
                 if (!present_twice) { last_fc = cellGcm_flip_request_count(); last_fc_present = now; }
             }
-            {
+            if (cap_ready || cellGcm_flip_request_count() == last_fc) {
                 const unsigned long long tf0 = mono_us();
                 cellGcm_rsx_process_fifo();
                 g_prof_fifo_us += mono_us() - tf0;
@@ -605,10 +631,11 @@ static DWORD WINAPI frame_clock(LPVOID)
              * this title flipped 600 times a second and nothing reached the
              * screen. At most one present per vblank, so the window paces. */
             const unsigned fc = cellGcm_flip_request_count();
-            if (cellGcm_take_flip_pending()) {
+            const unsigned long long min_gap = (fps_cap == 30) ? (vblank_us * 2ull) : vblank_us;
+            if (cap_ready && cellGcm_take_flip_pending()) {
                 present_guest_frame();
                 last_fc = fc; last_fc_present = now;
-            } else if (fc != last_fc && now - last_fc_present >= vblank_us) {
+            } else if (fc != last_fc && now - last_fc_present >= min_gap) {
                 present_guest_frame();
                 last_fc = fc; last_fc_present = now;
             } else if (pump_due && fc == 0)

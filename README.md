@@ -44,7 +44,7 @@ Tested on **Windows 11 x64**:
     - **Sharpening:** **AMD FidelityFX CAS** (FSR RCAS stage, `0%–100%`) — live hot-reload in-game
     - **Vibrance & Contrast** — live hot-reload in-game
     - **Display Mode:** Windowed, Borderless, Fullscreen (`F11` / `Alt+Enter`), Aspect Ratio (`16:9`, `21:9`, `Auto`), Title-Bar FPS counter
-  - *Tip for AMD GPU users:* Hardware frame generation can be enabled via **AMD Fluid Motion Frames (AFMF 2)** in AMD Adrenalin.
+    - **FPS Cap (`PS3_FPS_CAP`):** Live toggle between **Unlocked** (`45–56 FPS`) and **Locked 30 FPS (2-VBlank Sync)** for 100% real-time PS3 speed with zero slow-motion — ideal for doubling to 60 FPS with **AMD Fluid Motion Frames (AFMF 2)** or Lossless Scaling.
 - **Input & Audio:**
   - Native **XInput** (`XInput1_4.dll`) + keyboard/mouse remappable via [`port/input.toml`](port/input.toml).
   - **WASAPI** audio output with elastic audio pacing (`AUDIO_ELASTIC=1`).
