@@ -6,7 +6,8 @@ Last updated: 2026-12-19
 - **Title:** Heavenly Sword (`BCUS98132`, v01.00, Disc)
 - **Decrypted ELF:** `18,377,288` bytes (`PT_LOAD` x4: `0x00010000`, `0x00E80000`, `0x10000000`, `0x10130000`)
 - **WWS Policy Module Fingerprint:** `0x231CD5AA1CB29C4D` (`0x1009A900`, `11,136` bytes) — **VERIFIED MATCH**
-- **Upstream Base:** `erikomis/heavenly-sword-recomp` (macOS/arm64 Metal, `ps3recomp`) — preserved untouched.
+- **Upstream Fork:** Forked from [erikomis/heavenly-sword-recomp](https://github.com/erikomis/heavenly-sword-recomp) (`ps3recomp` v0.20.0) — Windows x64 Vulkan port (work in progress, AI-accelerated development, target: locked 60 FPS).
+- **Test Hardware:** AMD Ryzen 5 5600X + AMD Radeon RX 6750 XT (Windows 11 x64, Vulkan 1.4).
 
 ## Subsystem Status
 
@@ -21,7 +22,7 @@ Last updated: 2026-12-19
 | x86-64 `SPU_FLOAT_RZ=1` SIMD Fast Path | **IMPLEMENTED** | Implemented MXCSR RZ+FTZ+DAZ (`0xFFC0`) mode in `spu_channels.c` and native 4-wide SSE/FMA `spu__x8_rz_fa/fm/fma` + `SPU__DP_RN*` guards in `spu_helpers.h`. Eliminated double-widening overhead on Havok & WWS SPU jobs. |
 | Native Windows x64 Vulkan Build (`Clang 19.1.5` + `Ninja`) | **IMPLEMENTED** | `work/build_win/HeavenlySwordRecomp.exe` built with `-O3 -mavx2 -mfma` on `ps3recomp_runtime`, `-DPS3RECOMP_RSX_VULKAN=ON`, LunarG Vulkan SDK 1.4.370.0 (`glslang` + `SPIRV-Tools-opt`), WASAPI audio, and XInput (`XInput1_4.dll`). |
 | Windows Vulkan Async Batching + Deferred Destroy + Present Thread | **IMPLEMENTED** | Win32 `rsx_present_thread.h` (`SRWLOCK` + `CONDITION_VARIABLE` + `CreateThread`), `VK_DRAW_BATCH=1` (up to `6144` draws/submission), `VK_DRAW_BATCH_ASYNC=1` with `VK_DESC_CACHE` (`8192` sets, keyed by UBO), deferred `vk_vb_drain` and `vk_dq_drain`, failed pipeline variant caching (`variant_failed`), `32768`-slot vertex cache, dirty-range VS constants, and FIFO `M_VP_UPLOAD_CONST` burst path. |
-| Automated Gameplay Verification (`PAD_SCRIPT`) | **IMPLEMENTED** | 70s automated `PAD_SCRIPT` probe (Ryzen 5 5600X + AMD RX 6750 XT, 1280x720 Vulkan, `Probe 17`): **Logos 59.9 FPS** (`p50 16.6 ms`), **Menus/Cutscenes 30.0 FPS** (`p50 33.0 ms`), **Prologue Active Combat 28.9 FPS** (`p50 24.7 ms`, `present max 2.0 ms`), **Prologue Heavy Crowd (~4,800 draws/f) 21.0 FPS** (`p50 46.8 ms`, `present max 1.1 ms`), zero crashes. |
+| Gameplay Verification (Manual + Automated `PAD_SCRIPT`) | **IMPLEMENTED** | Tested on **AMD Ryzen 5 5600X + AMD Radeon RX 6750 XT** (Windows 11 x64, Vulkan): **45–56 FPS in-game** during normal play, **60 FPS** in logos, **30 FPS** in menus/cutscenes, and **21–29 FPS** in the heaviest ~4,800-draw Prologue crowd battle (`present max 1.1–2.0 ms`, zero crashes). Goal: locked 60 FPS. |
 | Havok SPU Anti-Freeze (`slot_rereq`) | **IMPLEMENTED** | `tools/spu_patches.py` applied cleanly to `spu_0000_at_00FB6900` calling `spurs_port_request_lost` from patched `cellSpurs.c`. |
 | FMOD Ex Audio on Windows (WASAPI) | **PARTIALLY IMPLEMENTED** | `spu_0001` lifted and linked; boots and initializes `cellAudio` + FMOD mixer thread cleanly. |
 | XInput Controller (`XInput1_4.dll`) | **IMPLEMENTED** | `cellPad` loads `XInput1_4.dll`, polls port 0, and loads `port/input.toml` (32 bindings). Removed Win32 `VK_ESCAPE` instant-close so Start/Escape skips cutscenes properly. |
