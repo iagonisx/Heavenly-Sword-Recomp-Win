@@ -1,16 +1,54 @@
 {
   "$schema": "https://recomp.fyi/schema/v1.json",
+  "project": "Heavenly Sword Recomp (Windows x64)",
   "game": "Heavenly Sword",
   "wikidata": "Q772830",
   "system": "PS3",
   "type": "recomp",
   "status": "in-progress",
-  "targets": ["Windows"],
-  "toolchain": "Ps3recomp",
-  "original": {"region": "USA", "revision": "01.00", "serial": "BCUS98132"},
-  "maintainers": [{"name": "iagonisx", "link": "https://github.com/iagonisx"}],
-  "links": [
-    {"label": "Upstream (macOS)", "url": "https://github.com/erikomis/heavenly-sword-recomp"}
+  "targets": [
+    "Windows"
   ],
-  "notes": "Windows x64 (Vulkan) fork of erikomis/heavenly-sword-recomp. In active development; the current goal is a stable 60 FPS."
+  "toolchain": "Ps3recomp",
+  "approach": "Static recompilation of PPU and SPU code to native x86-64, Vulkan renderer",
+  "original": {
+    "region": "USA",
+    "revision": "01.00",
+    "serial": "BCUS98132"
+  },
+  "maintainers": [
+    {
+      "name": "iagonisx",
+      "link": "https://github.com/iagonisx"
+    }
+  ],
+  "tags": [
+    "ps3",
+    "recomp",
+    "windows",
+    "vulkan"
+  ],
+  "links": [
+    {
+      "label": "Project status",
+      "url": "https://github.com/iagonisx/Heavenly-Sword-Recomp-Win/blob/main/docs/PROJECT_STATUS.md"
+    },
+    {
+      "label": "Roadmap",
+      "url": "https://github.com/iagonisx/Heavenly-Sword-Recomp-Win/blob/main/ROADMAP.md"
+    },
+    {
+      "label": "README (Português)",
+      "url": "https://github.com/iagonisx/Heavenly-Sword-Recomp-Win/blob/main/README.pt-BR.md"
+    },
+    {
+      "label": "Upstream (macOS)",
+      "url": "https://github.com/erikomis/heavenly-sword-recomp"
+    },
+    {
+      "label": "ps3recomp",
+      "url": "https://github.com/sp00nznet/ps3recomp"
+    }
+  ],
+  "notes": "Windows x64 (Vulkan) fork of erikomis/heavenly-sword-recomp. Playable in-game, not yet verified start to finish. On a Ryzen 5 5600X and RX 6750 XT: 45-56 FPS in normal gameplay, 21-29 FPS in the heaviest crowd battles, 30 FPS in menus and cutscenes. In-game graphics menu (F2): internal resolution up to 4K, SMAA, FidelityFX CAS sharpening, 21:9 and a 30 FPS lock. XInput, keyboard and mouse, WASAPI audio. No prebuilt release: you build it from your own US disc. Next: a stable 60 FPS."
 }
