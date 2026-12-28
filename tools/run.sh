@@ -12,9 +12,9 @@
 set -e
 source "${0:A:h}/env.sh"
 if [ ! -x "$HS_BUILD/HeavenlySwordRecomp" ]; then
-    echo "run: o executavel ainda nao existe ($HS_BUILD/HeavenlySwordRecomp)." >&2
-    [ -d "$HS_ROOT/cache/build.lock" ] && echo "run: a build esta em andamento; espere ela terminar." >&2 \
-        || echo "run: compile primeiro com tools/build.sh" >&2
+    echo "run: the executable does not exist yet ($HS_BUILD/HeavenlySwordRecomp)." >&2
+    [ -d "$HS_ROOT/cache/build.lock" ] && echo "run: a build is in progress; wait for it to finish." >&2 \
+        || echo "run: build it first with tools/build.sh" >&2
     exit 1
 fi
 # A manual session and a headless probe use the same GPU, VFS and saves.
@@ -24,7 +24,7 @@ mkdir -p "$HS_ROOT/cache"
 zmodload zsh/system
 : >> "$HS_ROOT/cache/game.lock"
 if ! zsystem flock -t 0 -e -f hs_game_lock_fd "$HS_ROOT/cache/game.lock"; then
-    echo "run: outro jogo/probe esta em andamento; feche-o antes de iniciar esta sessao." >&2
+    echo "run: another game/probe is running; close it before starting this one." >&2
     exit 2
 fi
 "${0:A:h}/mount.sh"

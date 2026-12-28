@@ -27,19 +27,19 @@ if ($Settings) {
 }
 
 if (-not (Test-Path $ExePath)) {
-    Write-Host "[ERRO] Executavel nativo nao encontrado: $ExePath" -ForegroundColor Red
-    Write-Host "Compile primeiro usando work\configure_win.cmd e work\build_win.cmd." -ForegroundColor Yellow
-    Read-Host "Pressione Enter para fechar"
+    Write-Host "[ERROR] Native executable not found: $ExePath" -ForegroundColor Red
+    Write-Host "Build it first with work\configure_win.cmd and work\build_win.cmd." -ForegroundColor Yellow
+    Read-Host "Press Enter to close"
     exit 1
 }
 if (-not (Test-Path $ElfPath)) {
-    Write-Host "[ERRO] EBOOT.elf descriptografado nao encontrado em: $ElfPath" -ForegroundColor Red
-    Read-Host "Pressione Enter para fechar"
+    Write-Host "[ERROR] Decrypted EBOOT.elf not found at: $ElfPath" -ForegroundColor Red
+    Read-Host "Press Enter to close"
     exit 1
 }
 if (-not (Test-Path (Join-Path $DiscRoot "PS3_GAME\PARAM.SFO"))) {
-    Write-Host "[ERRO] Pasta do disco (PS3_GAME\PARAM.SFO) nao encontrada em: $DiscRoot" -ForegroundColor Red
-    Read-Host "Pressione Enter para fechar"
+    Write-Host "[ERROR] Disc folder (PS3_GAME\PARAM.SFO) not found in: $DiscRoot" -ForegroundColor Red
+    Read-Host "Press Enter to close"
     exit 1
 }
 
@@ -113,7 +113,7 @@ Write-Host "  ELF:        $ElfPath"
 Write-Host "  VFS/Disc:   $DiscRoot"
 Write-Host "  SPIR-V:     $SpirvDir"
 Write-Host "  Input:      XInput + port\input.toml"
-Write-Host "  Atalhos:    F2 = Menu Grafico (SMAA/CAS/Resolucao) | F11 / Alt+Enter = Tela Cheia" -ForegroundColor Yellow
+Write-Host "  Shortcuts:  F2 = Graphics menu (SMAA/CAS/Resolution) | F11 / Alt+Enter = Fullscreen" -ForegroundColor Yellow
 Write-Host ""
 
 $CrashLog   = Join-Path $env:TEMP "heavenly_sword_crash.log"
@@ -132,12 +132,12 @@ try {
     $rc = $LASTEXITCODE
     if ($rc -ne 0 -or (Test-Path $CrashLog)) {
         Write-Host ""
-        Write-Host "[EXIT] Processo encerrou com codigo $rc" -ForegroundColor Red
+        Write-Host "[EXIT] Process ended with code $rc" -ForegroundColor Red
         if (Test-Path $CrashLog) {
             Write-Host "Crash log: $CrashLog" -ForegroundColor Yellow
             Get-Content $CrashLog
         }
-        Read-Host "Pressione Enter para fechar"
+        Read-Host "Press Enter to close"
     }
 } finally {
     Pop-Location

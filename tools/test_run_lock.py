@@ -49,7 +49,7 @@ class RunLockTests(unittest.TestCase):
                                            env=env, capture_output=True, text=True,
                                            timeout=5)
                     self.assertEqual(other.returncode, 2, other.stderr)
-                    self.assertIn('outro jogo/probe', other.stderr)
+                    self.assertIn('another game/probe', other.stderr)
                     process.terminate()
                     process.communicate(timeout=5)
             finally:
