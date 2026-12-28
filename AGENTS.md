@@ -1,23 +1,30 @@
 # AGENTS.md — working rules for AI agents (and people) in this repository
 
-A native macOS/arm64 port of **Heavenly Sword** (PS3, `BCUS98132`) built by
-static recompilation on [ps3recomp](https://github.com/sp00nznet/ps3recomp)
-v0.20.0. Not an emulator: the game's PowerPC and SPU code is translated to
-C/C++ and compiled natively; graphics on Metal.
+A native **Windows x64 (Vulkan)** port of **Heavenly Sword** (PS3,
+`BCUS98132`) built by static recompilation on
+[ps3recomp](https://github.com/sp00nznet/ps3recomp) v0.20.0. Not an emulator:
+the game's PowerPC and SPU code is translated to C/C++ and compiled natively.
 
-Read [README.md](README.md) for the full picture and
-[ROADMAP.md](ROADMAP.md) for what is done and what is next. This file is
-the operating manual: how to build, run, measure and debug here without
-breaking the things that are already working.
+It is a fork of [erikomis/heavenly-sword-recomp](https://github.com/erikomis/heavenly-sword-recomp),
+the macOS/arm64 (Metal) port, whose code and tools are still here. **Every
+`.sh` script in `tools/` is zsh and assumes macOS.** Sections marked (macOS)
+do not run on Windows; the rules and the evidence standards in them still hold.
+
+Read [README.md](README.md) for the full picture,
+[ROADMAP.md](ROADMAP.md) for what is done and what is next, and
+[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for the state of each
+subsystem on Windows. This file is the operating manual: how to build, run,
+measure and debug here without breaking the things that are already working.
 
 ## Ground rules
 
 - **Nothing from the game, the firmware or Sony's keys is committed.** The
   disc, its decrypted EBOOT, the firmware tree and the SELF keys are all
   generated locally from the owner's own copy (`game_iso` link, `game/`,
-  `analysis/`, `fw/`). Generated trees are gitignored on purpose.
+  `analysis/`, `fw/`; on Windows, everything under `work/`). Generated trees
+  are gitignored on purpose.
 - **`recompiled/`, `analysis/`, `port/spu/` and `cache/` are generated.**
-  They are rebuilt by `tools/rebuild.sh` and `tools/rebuild.sh spu`;
+  On macOS they are rebuilt by `tools/rebuild.sh` and `tools/rebuild.sh spu`;
   hand edits there (debug instrumentation included) are wiped by the next
   regeneration. Instrument them freely to answer a question, but never
   rely on those edits surviving, and never commit them. Debug hooks that
@@ -30,12 +37,63 @@ breaking the things that are already working.
   base is carried as one file: `patches/ps3recomp-d81c393e-hs.patch`.
   After any toolkit change, re-run `tools/export_toolkit_patch.sh` and
   commit the patch together with the port-side change that needs it.
+  **The Windows port has not done this yet:** the committed patch lacks its
+  toolkit changes, so do not assume a documented toolkit feature is in the
+  patch; grep for it. [ROADMAP.md](ROADMAP.md) lists what is missing.
 - Env-gated toolkit behaviours this title wants ON are defaulted in
   `port/main.cpp` `hs_defaults()` (e.g. `PS3_MEM_TRUTH`, `PS3_LANG=en`).
   Keep new switches env-gated in the toolkit and default them per-port
-  there — other ports share upstream.
+  there — other ports share upstream. Windows-only defaults go in its
+  `_WIN32 && PS3RECOMP_RSX_VULKAN` block. `tools/play_win.ps1` sets several of
+  the same variables and wins over those defaults, so change both.
+- Text that scripts and menus show to the user is in English.
 
-## Building
+## Building and running (Windows)
+
+Toolchain: Visual Studio 2022 Build Tools with LLVM Clang 19, CMake, Ninja and
+the LunarG Vulkan SDK (`VULKAN_SDK` set; `port/CMakeLists.txt` finds glslang
+through it). Configure `port/` with `-DPS3RECOMP_RSX_VULKAN=ON`. The exact
+versions are in [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+
+The local build scripts, `work\configure_win.cmd` and `work\build_win.cmd`,
+are not in the repository. If they are missing, say so; do not guess at
+replacements. The lifted PPU chunks are ~20 MB of C++ each and Clang takes
+3-4 GB on one, so keep parallel jobs low and run one build at a time.
+
+`tools\play_win.ps1` expects this layout:
+
+| Path under `work\` | Contents |
+| --- | --- |
+| `build_win\HeavenlySwordRecomp.exe` | the build |
+| `EBOOT.elf` | the decrypted executable |
+| `disc\PS3_GAME\` | the disc's files |
+| `rpcs3\` | saves, installed data, `win_settings.ini`, `input.toml` |
+| `cache\` | SPIR-V and pipeline caches |
+
+Start the game with `Play Heavenly Sword.cmd`, or with
+`powershell -File tools\play_win.ps1` and any of:
+
+- `-Settings`: open the graphics menu first.
+- `-PaceLog`: frame pacing every 5 s, also written to `%TEMP%\hs_pace.log`.
+- `-SaveLog`: copy the output to `%TEMP%\heavenly_sword_session.log`.
+- `-VerboseLog`: `PS3_VERBOSE=1`.
+
+A crash writes `%TEMP%\heavenly_sword_crash.log` with the guest address and a
+stack trace. The next launch deletes it, so copy it first.
+
+## Measuring (Windows)
+
+- `win_settings.ini` is applied after the shell's environment and wins over
+  it. Before a measurement, check that `PS3_FPS_CAP=0` and note the resolution
+  and AA.
+- Use `-PaceLog` and report p50, p95 and the worst frame with the mean, along
+  with the CPU, GPU, scene and settings. The title-bar counter is not evidence.
+- There is no run lock on Windows. Run one copy of the game at a time: two
+  share the same saves and caches.
+- Rates in [docs/performance.md](docs/performance.md) are from macOS. Do not
+  compare Windows runs against them.
+
+## Building (macOS)
 
 `tools/build.sh` is the one way to compile. It serialises builds behind a
 lock and stops when disk or memory runs low: the lifted PPU chunks are
@@ -49,7 +107,7 @@ From scratch: `tools/setup.sh`, link `game_iso` to the folder with the
 ISO, `tools/rebuild.sh` (stage → decrypt → analyse → lift → spu → build),
 `tools/run.sh` to play.
 
-## Probing (headless test runs)
+## Probing: headless test runs (macOS)
 
 ```
 tools/probe.sh <label> <seconds> [VAR=value ...]
@@ -95,6 +153,9 @@ tools/probe.sh <label> <seconds> [VAR=value ...]
 
 ## Reading a probe log
 
+The commands here are from the macOS probes; the runtime switches are shared
+unless their name says Metal.
+
 The logs are the evidence trail; nearly everything below prints by
 default or behind a named env: boot memory (`[sys_memory]`), guest flip
 counters with timestamps (`GCM_FLIPCOUNT=1`), SPURS
@@ -123,7 +184,8 @@ for `HSDBG`, `HS_PM_HDR` blocks in `port/spu/hs_job_pm/` for the style),
 rebuild, probe, read the evidence, then move anything load-bearing into the
 toolkit behind an env knob — and regenerate the chunk you edited when you
 are done (`tools/rebuild.sh lift`; `recompiled/` is not in git, so a
-forgotten edit survives silently). The `[HSALLOC]` heap meter left in
+forgotten edit survives silently; on Windows, redo the lift by hand).
+The `[HSALLOC]` heap meter left in
 `ppu_recomp_020/022.cpp` after the heap hunt ran on every allocation and
 free, grew with the live blocks, and alone sank the chapter 1 fight from
 ~45 to ~5 fps after four minutes. A fresh lift reproduces every other chunk
@@ -136,6 +198,8 @@ Afro Samurai) and the comments say what was tried and disproven.
 ## Where things stand
 
 `ROADMAP.md` is the source of truth for done/now/later; keep it and both
-READMEs (EN, pt-BR) in sync at each milestone. Fixes land with the
+READMEs (EN, pt-BR), `ROADMAP.pt-BR.md` and `docs/PROJECT_STATUS.md` in sync
+at each milestone. New results go in its Windows sections; the macOS record
+below them is history. Fixes land with the
 verification story in the commit message — what the probe showed before
 and after.

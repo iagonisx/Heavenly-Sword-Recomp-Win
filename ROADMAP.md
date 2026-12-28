@@ -2,10 +2,112 @@
 
 🌐 **English** · [Português (BR)](ROADMAP.pt-BR.md)
 
-Status of the native Heavenly Sword (`BCUS98132`, disc v01.00) port to
-macOS/arm64 and what comes next. `[x]` = done and verified; `[ ]` = to do.
+Status of this fork's native **Windows x64 (Vulkan)** port of Heavenly Sword
+(`BCUS98132`, disc v01.00) and what comes next. `[x]` = done; `[ ]` = to do.
+The macOS port it is built on has its own record
+[further down](#upstream-macos-port-record-up-to-2026-12-08).
 
-## Status at a glance (2026-12-02)
+## Status at a glance: Windows (2026-12-19)
+
+- **Runs:** boot, logos, menus, cutscenes and gameplay, including the
+  prologue's crowd battle, as a native x86-64 executable with Vulkan.
+- **Speed** on the one machine tested (Ryzen 5 5600X, RX 6750 XT, Windows 11):
+
+  | Scene | FPS |
+  | --- | --- |
+  | Logos | 60 |
+  | Menus and cutscenes | 30 (the game's own cap) |
+  | Normal gameplay | 45-56 |
+  | Heaviest prologue crowd battle (~4,800 draws a frame) | 21-29 |
+
+- **Goal:** a locked 60 fps through the whole game.
+- **Main gap:** a fresh clone cannot reproduce the Windows build yet. Part of
+  the toolkit work and the build scripts exist only on the development
+  machine (see Reproducible build, below).
+- **Not yet:** chapter 1 played through, the rest of the story, other
+  hardware, a Windows installer or release.
+
+Details per subsystem are in [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+
+## Windows: what is missing
+
+### Reproducible build
+
+- [ ] Export the Windows toolkit changes into
+      `patches/ps3recomp-d81c393e-hs.patch`. The committed patch predates the
+      Windows port: in it the Win32 present thread is still a stub that
+      reports "unsupported", and it has no x86 `SPU_FLOAT_RZ` mode (MXCSR), no
+      F2 hook (`PS3_SETTINGS_CMD`), no live reload of `win_settings.ini` and
+      no failed-variant pipeline cache (`variant_failed`).
+- [ ] Commit the build scripts. `play_win.ps1` points at
+      `work\configure_win.cmd` and `work\build_win.cmd`, but `work/` is
+      gitignored, so neither is in the repository.
+- [ ] Script the steps before the build on Windows (decrypt, analyse, lift,
+      `lift_opt`, SPU). `tools/rebuild.sh` and the other shell scripts are
+      zsh and assume macOS.
+- [ ] A clean rebuild from a fresh clone on a second Windows PC.
+
+### Performance
+
+- [ ] Locked 60 fps in normal gameplay (45-56 today).
+- [ ] The heaviest crowd battle (21-29 today). The limit is the CPU: the
+      game's main thread and the RSX thread.
+- [ ] PGO for the Windows build. The Android build already has an opt-in one.
+- [ ] Repeatable measurements: the same save, scene and time window, recorded
+      in [docs/performance.md](docs/performance.md) as the macOS runs are.
+      `play_win.ps1 -PaceLog` already logs frame pacing.
+
+### Playability
+
+- [ ] Chapter 1 played through on Windows, then the rest of the story.
+- [ ] Sound confirmed over a long session (WASAPI and the FMOD mixer start
+      cleanly; `PROJECT_STATUS.md` still lists audio as partial).
+- [ ] A full session with a controller through XInput.
+- [ ] Save and load at every chapter's checkpoints.
+- [ ] Test on NVIDIA and Intel GPUs, and on other CPUs. The build needs AVX2
+      and FMA.
+
+### Release and docs
+
+- [ ] An installer or launcher for Windows. The launcher in `launcher/` is
+      packaged only for macOS so far.
+- [ ] Settle the SPU job-module count: `PROJECT_STATUS.md` and the README say
+      4,399 functions with 0 unsupported instructions,
+      `SPU_RECOMPILATION.md` lists 5,720 with 13.
+
+## Windows: done
+
+- [x] The PPU code (53,470 functions), the three SPU ELFs, the WWS policy
+      module and its 12 job modules, lifted and built natively with Clang
+      19.1.5, AVX2 and FMA.
+- [x] The Vulkan backend selected on Windows, with shaders compiled through
+      the LunarG SDK and SPIR-V and pipeline caches kept between runs.
+- [x] Asynchronous draw batching and a frame clock with sub-millisecond waits.
+- [x] The PPU lift compiled from `tools/lift_opt.py`'s output.
+- [x] The graphics menu, from `Configurar Graficos (Heavenly Sword).cmd` or F2
+      in the game: internal resolution 720p to 4K, SMAA, sharpening, vibrance,
+      contrast, window mode, aspect ratio.
+- [x] A 30 fps cap paced on two vblanks, which keeps the game at real-time
+      speed (29.9 fps, p95 33.8 ms).
+- [x] XInput and WASAPI, a crash log and an fps counter in the title bar.
+- [x] A launcher script that checks for the files it needs
+      (`Play Heavenly Sword.cmd`, `tools/play_win.ps1`).
+
+The present thread, the live F2 menu and the fast x86 SPU float mode also work
+in the development build, but they depend on the unexported toolkit changes
+above.
+
+---
+
+## Upstream macOS port: record up to 2026-12-08
+
+Kept from [erikomis/heavenly-sword-recomp](https://github.com/erikomis/heavenly-sword-recomp),
+which this repository forks. Every result, frame rate and open item below is
+from the macOS/arm64 Metal build and was not repeated on Windows. The findings
+about the game itself (the freeze, the SPU modules, the aspect hooks) apply to
+both.
+
+### Status at a glance: macOS (2026-12-02)
 
 - **Runs:** boot, logos, the game data install, the title screen, the main
   menu and its attract video, the whole prologue (opening cinematic, first
@@ -20,13 +122,13 @@ macOS/arm64 and what comes next. `[x]` = done and verified; `[ ]` = to do.
 - **App:** the launcher (from the Afro Samurai port) and a RecompLauncher
   entry landed on 2026-11-30; the first release, v0.1.0, on 2026-12-01.
 - **Not yet:** chapter 1 played through, the rest of the story, a full
-  controller session, Windows and Linux.
+  controller session, Linux.
 
 ---
 
-## What is missing to be 100% playable
+### What is missing to be 100% playable
 
-### Blockers
+#### Blockers
 
 - [x] **The mid-battle freeze** (2026-12-02). The frame stopped while the
       sound went on: the main PPU thread slept on the job manager's "PPU
@@ -75,7 +177,7 @@ macOS/arm64 and what comes next. `[x]` = done and verified; `[ ]` = to do.
       Left: whether a later chapter reaches one of those, which needs the
       chapters played (`SPU_INTERP_STATS` shows it); lift them as they appear.
 
-### Stability
+#### Stability
 
 - [x] Two memory leaks in battle (2026-12-02): the lock and condition
       variable of every short-lived SPU task, and Metal texture descriptors
@@ -105,7 +207,7 @@ macOS/arm64 and what comes next. `[x]` = done and verified; `[ ]` = to do.
       cutscenes. In `ch1nav2` the dumps show chapter 1's opening fight ("The
       Art of Battle", HUD up) from 410 s to the end at 600 s.
 
-### Graphics
+#### Graphics
 
 - [ ] Check the toolkit's picture features on this game in a window:
       internal resolution, MetalFX upscaling, FXAA and SMAA, sharpening,
@@ -134,29 +236,29 @@ macOS/arm64 and what comes next. `[x]` = done and verified; `[ ]` = to do.
 - [ ] Compare a few scenes against a reference capture (RPCS3 or the
       console) for missing effects.
 
-### Saves
+#### Saves
 
 - [x] The game writes and loads its autosave (`BCUS98132-GAMEAUTOSAVE`),
       which the probes use to start from the same point.
 - [ ] Check save and load at every chapter's checkpoints.
 
-### Controls
+#### Controls
 
 - [x] Keyboard and mouse: a melee layout (WASD, mouse camera, J/I/K/L for
       the face buttons, Q/E for the stances), remappable.
 - [ ] A full session with a controller (DualSense, DualShock 4, Xbox):
       buttons, rumble, the stances, the Sixaxis moments.
 
-### Rebuild
+#### Rebuild
 
 - [x] One command from the disc (`tools/install.sh`), resumable after a
       failure; the steps one by one with `tools/rebuild.sh`.
 - [ ] A clean rebuild on a second Mac, from a fresh clone, to prove the
       pipeline does not lean on this machine's state.
 
-## After it is playable (improvements)
+### After it is playable (improvements)
 
-### Graphics and resolution
+#### Graphics and resolution
 
 - [x] Internal resolution x1 to x4 that keeps its picture (2026-12-07).
   - At `PS3_RES_SCALE=1.5` the fort battle went near black: the title's
@@ -241,7 +343,7 @@ macOS/arm64 and what comes next. `[x]` = done and verified; `[ ]` = to do.
 - [ ] HDR (EDR) and temporal upscaling: not started; the temporal ones need
       motion vectors.
 
-### App to install and play (launcher)
+#### App to install and play (launcher)
 
 - [x] The desktop app, from the Afro Samurai port's launcher: install from
       the disc, rebuild, play, graphics / performance / game / controls
@@ -268,7 +370,7 @@ macOS/arm64 and what comes next. `[x]` = done and verified; `[ ]` = to do.
       Afro Samurai app (the controls layout, frame generation at 30, the
       skinning fps). Still to do: the real app clicked through in a window.
 
-### Performance
+#### Performance
 
 - [x] Sustained 60 rendered fps in the heaviest courtyard fight
       (2026-12-08, x1): 59.94 fps over 300–510 s, the worst interval
@@ -307,19 +409,19 @@ macOS/arm64 and what comes next. `[x]` = done and verified; `[ ]` = to do.
       speed (52.12 fps over 300–510 s), so it was removed: tried and
       rejected.
 
-### Other platforms
+#### Other platforms
 
-- [ ] Windows and Linux: the toolkit builds there; the port, the build
-      scripts and the app need the work the other ports did.
+- [ ] Linux: the toolkit builds there; the port, the build scripts and the
+      app need the work the other ports did. Windows is covered at the top.
 
-### Out of scope for now
+#### Out of scope for now
 
 - Other regions and versions of the disc (only `BCUS98132` v01.00 is
   supported; the EBOOT and its SPU modules would differ).
 
-## Done and finished
+### Done and finished
 
-### Boot and pipeline
+#### Boot and pipeline
 
 - [x] Port layout, runner and tools from the Afro Samurai port; the toolkit
       at upstream v0.20.0 with its patch carried over.
@@ -329,7 +431,7 @@ macOS/arm64 and what comes next. `[x]` = done and verified; `[ ]` = to do.
       transition).
 - [x] English unless `PS3_LANG` says otherwise.
 
-### From the menu to gameplay
+#### From the menu to gameplay
 
 - [x] Game data install to the HDD (1.6 GB) and the system cache.
 - [x] Title screen, **main menu**, the menu's attract video, the prologue's
@@ -341,14 +443,14 @@ macOS/arm64 and what comes next. `[x]` = done and verified; `[ ]` = to do.
       purgatory, and the menu with CHAPTER SELECT unlocked.
 - [x] Chapter 1 entered, its fort battle running in probes.
 
-### Sound
+#### Sound
 
 - [x] FMOD Ex's SPU mixer lifted plainly, `sys_spu_thread_receive_event`
       served for lifted threads: sound.
 - [x] FMOD's audio restart: `sys_spu_thread_group_terminate` stops the lifted
       threads, the groups terminate and destroy cleanly.
 
-### Performance
+#### Performance
 
 - [x] The WWS Job Manager's policy module lifted (raw SPU bytes in the
       EBOOT), then its twelve job modules and Havok's virtual-method
@@ -360,11 +462,11 @@ macOS/arm64 and what comes next. `[x]` = done and verified; `[ ]` = to do.
       without the instance lock; worker QoS and a 100 µs FIFO poll: chapter 1
       at 59.7–59.8 fps mean in clean probes.
 
-### Controls
+#### Controls
 
 - [x] A keyboard and mouse layout for a melee game (`port/input.toml`).
 
-### Tools and infrastructure
+#### Tools and infrastructure
 
 - [x] `tools/build.sh`: one build at a time, stops on low memory or disk.
 - [x] `tools/probe.sh`: headless runs with a run lock shared with manual
@@ -380,7 +482,7 @@ macOS/arm64 and what comes next. `[x]` = done and verified; `[ ]` = to do.
 - [x] [`AGENTS.md`](AGENTS.md): the operating manual for anyone (or any
       agent) working here.
 
-## Giving back
+### Giving back
 
 The toolkit changes live in one patch
 ([`patches/ps3recomp-d81c393e-hs.patch`](patches/)); the ones that help every
