@@ -47,7 +47,7 @@ $accent   = [System.Drawing.Color]::FromArgb(200, 16, 46)
 $gold     = [System.Drawing.Color]::FromArgb(214, 170, 70)
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "Heavenly Sword - Configuracoes Graficas (F2)"
+$form.Text = "Heavenly Sword - Graphics Settings (F2)"
 $form.Size = New-Object System.Drawing.Size(520, 610)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedDialog"
@@ -66,7 +66,7 @@ $lblTitle.Size = New-Object System.Drawing.Size(470, 28)
 $form.Controls.Add($lblTitle)
 
 $lblSub = New-Object System.Windows.Forms.Label
-$lblSub.Text = "SMAA, Nitidez CAS (FSR), Vibrance e Contraste aplicam AO VIVO no jogo."
+$lblSub.Text = "SMAA, CAS sharpening (FSR), vibrance and contrast apply LIVE in the game."
 $lblSub.ForeColor = $fgMuted
 $lblSub.Location = New-Object System.Drawing.Point(20, 42)
 $lblSub.Size = New-Object System.Drawing.Size(470, 20)
@@ -139,46 +139,46 @@ function Add-SliderRow($label, $min, $max, $val, $fmtFn) {
     return $tb
 }
 
-$cbRes = Add-ComboRow "Resolucao Interna:" @(
-    "720p (1x - Mais FPS)",
+$cbRes = Add-ComboRow "Internal Resolution:" @(
+    "720p (1x - Fastest)",
     "1080p (1.5x - Full HD)",
     "1440p (2x - Quad HD)",
     "2160p (3x - 4K)"
-) $cfg.PS3_RES_SCALE "Requer reiniciar o jogo para mudar a resolucao."
+) $cfg.PS3_RES_SCALE "Restart the game to change the resolution."
 
 $cbAA = Add-ComboRow "Anti-Aliasing:" @(
-    "off (Desligado)",
-    "smaa (SMAA 1x High - Ao Vivo)"
+    "off (Disabled)",
+    "smaa (SMAA 1x High - Live)"
 ) $cfg.PS3_AA $null
 
 $sharpVal = [int]([double]::Parse($cfg.PS3_SHARPEN, [System.Globalization.CultureInfo]::InvariantCulture) * 100)
-$tbSharp  = Add-SliderRow "Nitidez AMD CAS / FSR:" 0 100 $sharpVal { param($v) "$v%" }
+$tbSharp  = Add-SliderRow "AMD CAS / FSR Sharpening:" 0 100 $sharpVal { param($v) "$v%" }
 
 $vibVal   = [int]([double]::Parse($cfg.PS3_VIBRANCE, [System.Globalization.CultureInfo]::InvariantCulture) * 100)
-$tbVib    = Add-SliderRow "Vibrance (Cores):" -100 100 $vibVal { param($v) if ($v -gt 0) { "+$v%" } else { "$v%" } }
+$tbVib    = Add-SliderRow "Vibrance (Colors):" -100 100 $vibVal { param($v) if ($v -gt 0) { "+$v%" } else { "$v%" } }
 
 $conVal   = [int]([double]::Parse($cfg.PS3_CONTRAST, [System.Globalization.CultureInfo]::InvariantCulture) * 100)
-$tbCon    = Add-SliderRow "Contraste:" 50 150 $conVal { param($v) "$v%" }
+$tbCon    = Add-SliderRow "Contrast:" 50 150 $conVal { param($v) "$v%" }
 
-$cbWin = Add-ComboRow "Modo de Tela:" @(
-    "windowed (Janela)",
-    "borderless (Sem Bordas)",
-    "fullscreen (Tela Cheia)"
-) $cfg.PS3_WINDOW_MODE "Atalho no jogo: Alt+Enter ou F11."
+$cbWin = Add-ComboRow "Display Mode:" @(
+    "windowed (Window)",
+    "borderless (No Borders)",
+    "fullscreen (Full Screen)"
+) $cfg.PS3_WINDOW_MODE "In-game shortcut: Alt+Enter or F11."
 
-$cbAspect = Add-ComboRow "Proporcao (Aspect):" @(
-    "16:9 (Padrao)",
+$cbAspect = Add-ComboRow "Aspect Ratio:" @(
+    "16:9 (Default)",
     "21:9 (Ultrawide)",
-    "auto (Tela Cheia)"
+    "auto (Fullscreen)"
 ) $cfg.PS3_ASPECT $null
 
-$cbFps = Add-ComboRow "Trava de FPS (Ao Vivo):" @(
-    "0 (Desbloqueado - Ate 60 FPS)",
-    "30 (30 FPS Cravado - 100% Vel. Real / AFMF 2)"
-) $cfg.PS3_FPS_CAP "30 FPS cravado elimina camera lenta e dobra p/ 60 via AFMF 2."
+$cbFps = Add-ComboRow "FPS Cap (Live):" @(
+    "0 (Unlocked - Up to 60 FPS)",
+    "30 (Locked 30 - Real-Time Speed / AFMF 2)"
+) $cfg.PS3_FPS_CAP "Locked 30 avoids slow motion; AFMF 2 doubles it to 60."
 
 $chkFps = New-Object System.Windows.Forms.CheckBox
-$chkFps.Text = "Mostrar FPS na barra de titulo da janela"
+$chkFps.Text = "Show FPS in the window title bar"
 $chkFps.Checked = ($cfg.PS3_TITLE_FPS -ne "0")
 $chkFps.Location = New-Object System.Drawing.Point(20, $script:y)
 $chkFps.Size = New-Object System.Drawing.Size(460, 24)
@@ -186,7 +186,7 @@ $form.Controls.Add($chkFps)
 $script:y += 32
 
 $lblFg = New-Object System.Windows.Forms.Label
-$lblFg.Text = "Frame Gen (RX 6750 XT): ative o AMD Fluid Motion Frames (AFMF 2) no AMD Adrenalin para este executavel (ou Lossless Scaling). O Frame Gen interno do codigo e exclusivo de Apple MetalFX."
+$lblFg.Text = "Frame Gen (RX 6750 XT): turn on AMD Fluid Motion Frames (AFMF 2) for this executable in AMD Adrenalin, or use Lossless Scaling. The built-in frame generation is Apple MetalFX only."
 $lblFg.ForeColor = $fgMuted
 $lblFg.Font = New-Object System.Drawing.Font("Segoe UI", 8.2)
 $lblFg.Location = New-Object System.Drawing.Point(20, $script:y)
@@ -216,7 +216,7 @@ function Save-Settings {
 }
 
 $btnApply = New-Object System.Windows.Forms.Button
-$btnApply.Text = if ($LaunchAfter) { "Salvar e Jogar" } else { "Aplicar Agora" }
+$btnApply.Text = if ($LaunchAfter) { "Save and Play" } else { "Apply Now" }
 $btnApply.BackColor = $accent
 $btnApply.ForeColor = [System.Drawing.Color]::White
 $btnApply.FlatStyle = "Flat"
@@ -232,7 +232,7 @@ $btnApply.Add_Click({
 $form.Controls.Add($btnApply)
 
 $btnReset = New-Object System.Windows.Forms.Button
-$btnReset.Text = "Padrao"
+$btnReset.Text = "Defaults"
 $btnReset.BackColor = $bgPanel
 $btnReset.ForeColor = $fgText
 $btnReset.FlatStyle = "Flat"
@@ -253,7 +253,7 @@ $btnReset.Add_Click({
 $form.Controls.Add($btnReset)
 
 $btnClose = New-Object System.Windows.Forms.Button
-$btnClose.Text = "Fechar"
+$btnClose.Text = "Close"
 $btnClose.BackColor = $bgPanel
 $btnClose.ForeColor = $fgText
 $btnClose.FlatStyle = "Flat"
